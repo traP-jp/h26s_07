@@ -245,15 +245,15 @@ const clickHideQr = async () => {
     </template>
   </UModal>
 
-  <UContainer class="pt-6">
+  <UContainer class="controller-page flex flex-col gap-2 py-2 sm:gap-4 sm:py-4">
     <div v-if="loading">読み込み中...</div>
     <div v-else-if="errorMessage">
       {{ errorMessage }}　ゲームの操作を続けるには再読み込みしてください。
     </div>
     <template v-else>
-      <h2 class="text-3xl font-bold mb-6">ルーム{{ props.roomCode }}の操作</h2>
+      <h2 class="text-xl font-bold sm:text-3xl">ルーム{{ props.roomCode }}の操作</h2>
 
-      <div class="grid h-[70dvh] grid-rows-5 overflow-hidden gap-4">
+      <div class="controller-buttons grid min-h-0 flex-1 grid-rows-5 gap-2 sm:gap-4">
         <template v-if="!gameStarted">
           <UButton
             variant="solid"
@@ -402,3 +402,36 @@ const clickHideQr = async () => {
     </template>
   </UContainer>
 </template>
+
+<style scoped>
+:global(html:has(.controller-page)) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.controller-page {
+  height: calc(100dvh - var(--ui-header-height));
+}
+
+@media (max-height: 600px) {
+  .controller-page,
+  .controller-buttons {
+    gap: 4px;
+  }
+
+  .controller-buttons :deep(button) {
+    padding-block: 0;
+    font-size: clamp(1rem, 5dvh, 1.75rem);
+  }
+
+  .controller-buttons .flex-col {
+    flex-direction: row;
+    gap: 0.5rem;
+  }
+
+  .controller-buttons :deep(.iconify) {
+    width: 1em;
+    height: 1em;
+  }
+}
+</style>
