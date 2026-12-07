@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { onKeyStroke } from '@vueuse/core'
 import { apiClient } from '@/api/apiClient'
 import { useRoomsStore } from '@/stores/rooms'
 
@@ -192,6 +193,26 @@ const clickHideQr = async () => {
   await getLatestInfo()
   isDisabled.value = false
 }
+const controls = ref<HTMLElement | null>(null)
+
+onKeyStroke([' ', 'Escape', 'q'], (event) => {
+  if (event.defaultPrevented || event.repeat || event.isComposing) return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (startModal.value || finishModal.value || finishedModal.value) return
+  if (event.target instanceof Element) {
+    if (event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return
+    if (event.key === ' ' && event.target.closest('button, a, [role="button"]')) return
+  }
+
+  const key = event.key === ' ' ? 'Space' : event.key
+  const button = controls.value?.querySelector<HTMLButtonElement>(
+    `button[aria-keyshortcuts="${key}"]:enabled`,
+  )
+  if (button) {
+    event.preventDefault()
+    button.click()
+  }
+})
 </script>
 
 <template>
@@ -253,7 +274,10 @@ const clickHideQr = async () => {
     <template v-else>
       <h2 class="text-xl font-bold sm:text-3xl">ルーム{{ props.roomCode }}の操作</h2>
 
-      <div class="controller-buttons grid min-h-0 flex-1 grid-rows-5 gap-2 sm:gap-4">
+      <p class="text-xs text-muted">
+        Space で抽選開始・終了、Esc で抽選キャンセル、Q で QR 表示切替
+      </p>
+      <div ref="controls" class="controller-buttons grid min-h-0 flex-1 grid-rows-5 gap-2 sm:gap-4">
         <template v-if="!gameStarted">
           <UButton
             variant="solid"
@@ -278,6 +302,7 @@ const clickHideQr = async () => {
               variant="solid"
               class="row-span-3 min-h-0 h-full w-full overflow-hidden rounded-2xl text-6xl font-extrabold leading-none grid place-items-center"
               @click="clickPickStart()"
+              aria-keyshortcuts="Space"
               v-if="!pickExhausted"
               :disabled="isDisabled"
             >
@@ -312,6 +337,7 @@ const clickHideQr = async () => {
               variant="solid"
               class="row-span-2 min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
               @click="clickPickFinish()"
+              aria-keyshortcuts="Space"
               :disabled="isDisabled"
             >
               <span class="flex flex-col items-center justify-center gap-4">
@@ -328,6 +354,7 @@ const clickHideQr = async () => {
               variant="outline"
               class="min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
               @click="clickPickCancel()"
+              aria-keyshortcuts="Escape"
               :disabled="isDisabled"
             >
               <span class="flex flex-col items-center justify-center gap-4">
@@ -361,6 +388,7 @@ const clickHideQr = async () => {
             variant="soft"
             class="min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
             @click="clickHideQr()"
+            aria-keyshortcuts="q"
             :disabled="isDisabled"
           >
             <span class="flex flex-col items-center justify-center gap-4">
@@ -382,6 +410,7 @@ const clickHideQr = async () => {
             variant="soft"
             class="min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
             @click="clickShowQr()"
+            aria-keyshortcuts="q"
             :disabled="isDisabled"
           >
             <span class="flex flex-col items-center justify-center gap-4">
