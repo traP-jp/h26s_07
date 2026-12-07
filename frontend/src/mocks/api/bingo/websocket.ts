@@ -1,4 +1,5 @@
 import { ws } from 'msw'
+import { roomDeletedCloseCode } from '@/api/apiClient'
 
 import {
   clearSocketConnection,
@@ -25,7 +26,7 @@ export const roomWebSocketHandler = roomSocket.addEventListener(
 
     const room = mockRooms.find((item) => item.roomId === roomId || item.roomCode === roomId)
     if (!room) {
-      client.close(1008, 'Room not found')
+      client.close(roomDeletedCloseCode, 'Room not found')
       return
     }
 
@@ -43,7 +44,7 @@ export const roomWebSocketHandler = roomSocket.addEventListener(
     }
 
     const connection: MockSocketConnection = {
-      roomId,
+      roomId: room.roomId,
       mode,
       userId,
       send(data) {

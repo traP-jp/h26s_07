@@ -3,12 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { onKeyStroke } from '@vueuse/core'
 import { apiClient } from '@/api/apiClient'
 import ConnectionBadge from '@/components/common/ConnectionBadge.vue'
+import { useRoomDeletionRedirect } from '@/composables/useRoomConnection'
 import { useRoomsStore } from '@/stores/rooms'
 import { useRoomWebSocketStore, type RoomWebSocketEvent } from '@/stores/roomWebSocket'
 
 const props = defineProps<{ roomCode: string }>()
 const roomsStore = useRoomsStore()
 const connection = useRoomWebSocketStore()
+useRoomDeletionRedirect()
 const roomId = computed(() => roomsStore.roomsByCode.get(props.roomCode)?.roomId)
 const sending = ref(false)
 const needsSync = ref(true)

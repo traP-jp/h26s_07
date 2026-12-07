@@ -1,29 +1,9 @@
 import type { CreateMessageRequest, Message } from '@/api/schema'
 
 import { http } from '../../http'
-import { currentUser, readJson, sendEvent } from './core'
+import { currentUser, normalizeRoomId, readJson, sendEvent } from './core'
 import { mockRooms } from './fixtures'
 import { appendMessageToRoom, messagesForRoom } from './chatHistory'
-
-const CANONICAL_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const HEX_UUID_PATTERN = /^[0-9a-f]{32}$/i
-
-const normalizeRoomId = (value: string): string | undefined => {
-  let candidate = value
-  if (candidate.length === 45) {
-    if (candidate.slice(0, 9).toLowerCase() !== 'urn:uuid:') return undefined
-    candidate = candidate.slice('urn:uuid:'.length)
-  } else if (candidate.length === 38) {
-    if (candidate[0] !== '{' || candidate[37] !== '}') return undefined
-    candidate = candidate.slice(1, 37)
-  }
-
-  if (HEX_UUID_PATTERN.test(candidate)) {
-    candidate = `${candidate.slice(0, 8)}-${candidate.slice(8, 12)}-${candidate.slice(12, 16)}-${candidate.slice(16, 20)}-${candidate.slice(20)}`
-  }
-
-  return CANONICAL_UUID_PATTERN.test(candidate) ? candidate.toLowerCase() : undefined
-}
 
 export const chatHandlers = [
   http.get('/api/rooms/{roomId}/chats', ({ params, request, response }) => {

@@ -540,3 +540,25 @@ func (h *RoomHandler) PostPickFinish(c *echo.Context) error {
 	}
 	return c.NoContent(http.StatusNoContent)
 }
+
+func (h *RoomHandler) DeleteRoom(c *echo.Context) error {
+	user, ok := authmiddleware.GetAuthenticatedUser(c)
+	if !ok {
+		return c.NoContent(http.StatusUnauthorized)
+	}
+	roomID, ok := parseRoomIDParam(c)
+	if !ok {
+		return c.JSON(http.StatusBadRequest, openapi.Error{Message: "Invalid roomId"})
+	}
+	err := h.roomService.DeleteRoom(c.Request().Context(), roomID, model.UserID(user.Name))
+	switch {
+	case err == nil:
+		return c.NoContent(http.StatusNoContent)
+	case isRoomNotFoundError(err):
+		return c.JSON(http.StatusNotFound, openapi.Error{Message: "room not found"})
+	case errors.Is(err, model.ErrRoomForbidden):
+		return c.JSON(http.StatusForbidden, openapi.Error{Message: "admin required"})
+	default:
+		return c.JSON(http.StatusInternalServerError, openapi.Error{Message: "internal server error"})
+	}
+}
