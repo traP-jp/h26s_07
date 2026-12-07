@@ -1,198 +1,146 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onKeyStroke } from '@vueuse/core'
 import { apiClient } from '@/api/apiClient'
+import ConnectionBadge from '@/components/common/ConnectionBadge.vue'
 import { useRoomsStore } from '@/stores/rooms'
+import { useRoomWebSocketStore, type RoomWebSocketEvent } from '@/stores/roomWebSocket'
 
+const props = defineProps<{ roomCode: string }>()
 const roomsStore = useRoomsStore()
-
-const loading = ref(false)
+const connection = useRoomWebSocketStore()
+const roomId = computed(() => roomsStore.roomsByCode.get(props.roomCode)?.roomId)
+const sending = ref(false)
+const needsSync = ref(true)
 const errorMessage = ref('')
-
-const props = defineProps<{
-  roomCode: string
-}>()
-
-let roomId = ''
-
-const isDisabled = ref(false)
-
-onMounted(async () => {
-  loading.value = true
-
-  roomId = (await roomsStore.getRoomIdByCode(props.roomCode)) as string
-
-  if (!roomId) {
-    loading.value = false
-    errorMessage.value = 'コードに対応するルームが見つかりませんでした。'
-    return
-  }
-
-  await getLatestInfo()
-  loading.value = false
-})
-
-const gameStarted = ref(true)
-const pickStarted = ref(false)
-const pickExhausted = ref(true)
-const qrCodeShowed = ref(false)
+const syncError = ref('')
 const startModal = ref(false)
 const finishModal = ref(false)
-const finishedModal = ref(false)
+const finishedModal = computed(() => connection.roomState === 'finished')
+const gameStarted = computed(() => connection.roomState !== 'waiting')
+const pickStarted = computed(() => connection.pickState === 'picking')
+const pickExhausted = computed(() => connection.pickState === 'exhausted')
+const qrCodeShowed = computed(() => connection.qrCodeVisible === true)
+const isDisabled = computed(
+  () => !roomId.value || needsSync.value || sending.value || finishedModal.value,
+)
 
-const getLatestInfo = async () => {
-  const { data, error } = await apiClient.GET('/api/rooms/{roomId}', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
+let activeSignal: AbortSignal | undefined
+let lastStateEvent: RoomWebSocketEvent | null = null
+let refreshSequence = 0
 
-  if (error) {
-    errorMessage.value = error.message
-  } else {
-    if (data.state === 'finished') {
-      finishedModal.value = true
+watch(
+  () => connection.latestEvent,
+  (event) => {
+    if (!event || !activeSignal || activeSignal.aborted) return
+    if (['MessageCreated', 'ParticipantJoined', 'GameSettingsUpdated'].includes(event.type)) return
+    lastStateEvent = event
+    // 初回はルーム全体の状態が届くまで操作を待つ。
+    if (event.type === 'Initialized' || connection.roomState !== null) {
+      needsSync.value = false
+      syncError.value = ''
     }
-    gameStarted.value = data.state !== 'waiting'
-    pickStarted.value = data.pickState === 'picking'
-    pickExhausted.value = data.pickState === 'exhausted'
-    qrCodeShowed.value = data.qrCodeVisible
+  },
+  { flush: 'sync' },
+)
+
+async function refreshRoom() {
+  const id = roomId.value
+  const signal = activeSignal
+  if (!id || !signal || signal.aborted) return
+  const sequence = ++refreshSequence
+  const eventAtStart = lastStateEvent
+  try {
+    const { data, error } = await apiClient.GET('/api/rooms/{roomId}', {
+      params: { path: { roomId: id } },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    })
+    if (!data) throw new Error(error?.message ?? 'ルーム情報を取得できませんでした。')
+    // 取得中に WebSocket が知らせた新しい状態を古い REST 応答で上書きしない。
+    if (signal.aborted || sequence !== refreshSequence || eventAtStart !== lastStateEvent) return
+    connection.$patch({
+      roomState: data.state,
+      pickState: data.pickState,
+      qrCodeVisible: data.qrCodeVisible,
+    })
+    needsSync.value = false
+    syncError.value = ''
+  } catch {
+    if (
+      !signal.aborted &&
+      sequence === refreshSequence &&
+      eventAtStart === lastStateEvent &&
+      needsSync.value
+    ) {
+      syncError.value = '現在のルームの状態を取得できませんでした。'
+    }
   }
 }
 
-const clickGameStart = () => {
-  isDisabled.value = true
-  startModal.value = true
-}
+watch(
+  roomId,
+  (id, _, onCleanup) => {
+    errorMessage.value = ''
+    syncError.value = ''
+    sending.value = false
+    needsSync.value = true
+    startModal.value = false
+    finishModal.value = false
+    if (!id) return
 
-const clickGameFinish = () => {
-  isDisabled.value = true
-  finishModal.value = true
-}
+    const lifetime = new AbortController()
+    activeSignal = lifetime.signal
+    connection.resetRoomState()
+    connection.openSocket({ roomId: id, mode: 'display' })
+    void refreshRoom()
+    onCleanup(() => {
+      lifetime.abort()
+      connection.disconnect()
+    })
+  },
+  { immediate: true },
+)
 
-const cancelGameStart = () => {
-  startModal.value = false
-  isDisabled.value = false
-}
+type Control =
+  | 'start'
+  | 'finish'
+  | 'pick/start'
+  | 'pick/finish'
+  | 'pick/cancel'
+  | 'qrcode/show'
+  | 'qrcode/hide'
 
-const cancelGameFinish = () => {
-  finishModal.value = false
-  isDisabled.value = false
-}
-
-const clickStartModal = async () => {
-  const { error } = await apiClient.POST('/api/rooms/{roomId}/control/start', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
-  if (error) {
-    errorMessage.value = error.message
+async function control(action: Control) {
+  const id = roomId.value
+  const signal = activeSignal
+  if (isDisabled.value || !id || !signal || signal.aborted) return
+  sending.value = true
+  needsSync.value = true
+  errorMessage.value = ''
+  try {
+    const { error } = await apiClient.POST(`/api/rooms/{roomId}/control/${action}`, {
+      params: { path: { roomId: id } },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    })
+    if (!signal.aborted && error) errorMessage.value = error.message
+  } catch {
+    if (!signal.aborted) errorMessage.value = '操作の応答を確認できませんでした。'
+  } finally {
+    if (!signal.aborted) {
+      startModal.value = false
+      finishModal.value = false
+      await refreshRoom()
+      if (!signal.aborted) sending.value = false
+    }
   }
-  await getLatestInfo()
-  startModal.value = false
-  isDisabled.value = false
 }
 
-const clickFinishModal = async () => {
-  const { error } = await apiClient.POST('/api/rooms/{roomId}/control/finish', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
-  if (error) {
-    errorMessage.value = error.message
-  }
-  await getLatestInfo()
-  finishModal.value = false
-  isDisabled.value = false
-}
+const clickPickStart = () => control('pick/start')
+const clickPickFinish = () => control('pick/finish')
+const clickPickCancel = () => control('pick/cancel')
+const clickShowQr = () => control('qrcode/show')
+const clickHideQr = () => control('qrcode/hide')
 
-const clickPickStart = async () => {
-  isDisabled.value = true
-  const { error } = await apiClient.POST('/api/rooms/{roomId}/control/pick/start', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
-  if (error) {
-    errorMessage.value = error.message
-  }
-  await getLatestInfo()
-  isDisabled.value = false
-}
-
-const clickPickFinish = async () => {
-  isDisabled.value = true
-  const { error } = await apiClient.POST('/api/rooms/{roomId}/control/pick/finish', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
-  if (error) {
-    errorMessage.value = error.message
-  }
-  await getLatestInfo()
-  isDisabled.value = false
-}
-
-const clickPickCancel = async () => {
-  isDisabled.value = true
-  const { error } = await apiClient.POST('/api/rooms/{roomId}/control/pick/cancel', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
-  if (error) {
-    errorMessage.value = error.message
-  }
-  await getLatestInfo()
-  isDisabled.value = false
-}
-
-const clickShowQr = async () => {
-  isDisabled.value = true
-  const { error } = await apiClient.POST('/api/rooms/{roomId}/control/qrcode/show', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
-  if (error) {
-    errorMessage.value = error.message
-  }
-  await getLatestInfo()
-  isDisabled.value = false
-}
-
-const clickHideQr = async () => {
-  isDisabled.value = true
-  const { error } = await apiClient.POST('/api/rooms/{roomId}/control/qrcode/hide', {
-    params: {
-      path: {
-        roomId,
-      },
-    },
-  })
-  if (error) {
-    errorMessage.value = error.message
-  }
-  await getLatestInfo()
-  isDisabled.value = false
-}
 const controls = ref<HTMLElement | null>(null)
 
 onKeyStroke([' ', 'Escape', 'q'], (event) => {
@@ -229,9 +177,14 @@ onKeyStroke([' ', 'Escape', 'q'], (event) => {
         label="やっぱ開始しない"
         color="neutral"
         variant="outline"
-        @click="cancelGameStart"
+        @click="startModal = false"
       />
-      <UButton label="本当に開始する！" color="neutral" @click="clickStartModal()" />
+      <UButton
+        label="本当に開始する！"
+        color="neutral"
+        :disabled="isDisabled"
+        @click="control('start')"
+      />
     </template>
   </UModal>
 
@@ -248,14 +201,19 @@ onKeyStroke([' ', 'Escape', 'q'], (event) => {
         label="やっぱ終了しない"
         color="neutral"
         variant="outline"
-        @click="cancelGameFinish"
+        @click="finishModal = false"
       />
-      <UButton label="本当に終了する！" color="neutral" @click="clickFinishModal()" />
+      <UButton
+        label="本当に終了する！"
+        color="neutral"
+        :disabled="isDisabled"
+        @click="control('finish')"
+      />
     </template>
   </UModal>
 
   <UModal
-    v-model:open="finishedModal"
+    :open="finishedModal"
     :dismissible="false"
     title="このゲームは終了しました。"
     :ui="{ footer: 'justify-end' }"
@@ -267,10 +225,14 @@ onKeyStroke([' ', 'Escape', 'q'], (event) => {
   </UModal>
 
   <UContainer class="controller-page flex flex-col gap-2 py-2 sm:gap-4 sm:py-4">
-    <div v-if="loading">読み込み中...</div>
-    <div v-else-if="errorMessage">
-      {{ errorMessage }}　ゲームの操作を続けるには再読み込みしてください。
+    <ConnectionBadge v-if="roomId" />
+    <p v-if="errorMessage" role="alert">{{ errorMessage }}</p>
+    <div v-if="!roomId">コードに対応するルームが見つかりませんでした。</div>
+    <div v-else-if="syncError" role="status">
+      {{ syncError }}
+      <UButton variant="outline" @click="refreshRoom()">再取得</UButton>
     </div>
+    <div v-else-if="connection.roomState === null">読み込み中...</div>
     <template v-else>
       <h2 class="text-xl font-bold sm:text-3xl">ルーム{{ props.roomCode }}の操作</h2>
 
@@ -282,7 +244,7 @@ onKeyStroke([' ', 'Escape', 'q'], (event) => {
           <UButton
             variant="solid"
             class="row-span-4 min-h-0 h-full w-full overflow-hidden rounded-2xl text-6xl font-extrabold leading-none grid place-items-center"
-            @click="clickGameStart()"
+            @click="startModal = true"
             :disabled="isDisabled"
           >
             <span class="flex flex-col items-center justify-center gap-4">
@@ -370,7 +332,7 @@ onKeyStroke([' ', 'Escape', 'q'], (event) => {
           <UButton
             variant="outline"
             class="min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
-            @click="clickGameFinish()"
+            @click="finishModal = true"
             :disabled="isDisabled"
           >
             <span class="flex flex-col items-center justify-center gap-4">

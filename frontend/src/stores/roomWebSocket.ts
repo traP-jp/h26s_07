@@ -477,6 +477,7 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
     isConnected,
     canUseParticipantCard,
     connectToRoom,
+    openSocket,
     disconnect,
     resetRoomState,
   }
