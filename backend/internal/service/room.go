@@ -701,3 +701,20 @@ func (s *RoomService) ShowQRCode(ctx context.Context, roomID model.RoomID, user 
 func (s *RoomService) HideQRCode(ctx context.Context, roomID model.RoomID, user model.UserID) error {
 	return s.mutate(ctx, roomID, func(ctx context.Context) error { return s.hideQRCode(ctx, roomID, user) })
 }
+
+func (s *RoomService) DeleteRoom(ctx context.Context, id model.RoomID, actor model.UserID) error {
+	err := s.mutate(ctx, id, func(ctx context.Context) error {
+		room, err := s.roomRepository.FindByIDForUpdate(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !room.IsAdmin(actor) {
+			return model.ErrRoomForbidden
+		}
+		return s.roomRepository.Delete(ctx, id)
+	})
+	if err == nil {
+		s.events.CloseDeletedRoom(id)
+	}
+	return err
+}

@@ -6,6 +6,7 @@ import type { Room, RoomCode, RoomId } from '@/api/schema'
 
 export const useRoomsStore = defineStore('rooms', () => {
   const rooms = ref<Room[]>([])
+  const deletedRoomIds = new Set<RoomId>()
 
   const roomsByCode = computed(() => {
     const byCode = new Map<RoomCode, Room>()
@@ -30,7 +31,8 @@ export const useRoomsStore = defineStore('rooms', () => {
       throw new Error('Failed to fetch rooms')
     }
 
-    rooms.value = data
+    // 削除前に開始した一覧取得が後から届いても、削除したルームを復元しない。
+    rooms.value = data.filter((room) => !deletedRoomIds.has(room.roomId))
   }
 
   async function init(): Promise<void> {
@@ -44,6 +46,25 @@ export const useRoomsStore = defineStore('rooms', () => {
   async function getRoomIdByCode(roomCode: RoomCode): Promise<RoomId | null> {
     const room = await getRoomByCode(roomCode)
     return room?.roomId ?? null
+  }
+
+  function removeRoom(roomId: RoomId): void {
+    deletedRoomIds.add(roomId)
+    rooms.value = rooms.value.filter((room) => room.roomId !== roomId)
+  }
+
+  async function deleteRoom(roomId: RoomId): Promise<void> {
+    const { response } = await apiClient.DELETE('/api/rooms/{roomId}', {
+      params: { path: { roomId } },
+    })
+    if (!response.ok && response.status !== 404) {
+      throw new Error(
+        response.status === 403
+          ? 'このルームを削除する権限がありません。'
+          : 'ルームの削除に失敗しました。',
+      )
+    }
+    removeRoom(roomId)
   }
 
   async function joinRoom(roomId: RoomId): Promise<void> {
@@ -75,5 +96,7 @@ export const useRoomsStore = defineStore('rooms', () => {
     getRoomByCode,
     getRoomIdByCode,
     joinRoom,
+    deleteRoom,
+    removeRoom,
   }
 })

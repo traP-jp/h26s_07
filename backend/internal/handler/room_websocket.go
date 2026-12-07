@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,6 +57,17 @@ func (h *RoomWebSocketHandler) Connect(c *echo.Context) error {
 	room, err := h.roomService.GetRoom(c.Request().Context(), roomID)
 	if err != nil {
 		if errors.Is(err, repository.ErrRoomNotFound) {
+			// ブラウザはハンドシェイクの HTTP ステータスを読めない。削除中に
+			// オフラインだったクライアントにも、再接続時に終了理由を伝える。
+			if strings.EqualFold(c.Request().Header.Get("Upgrade"), "websocket") {
+				unlock()
+				unlock = nil
+				conn, err := websocket.Accept(c.Response(), c.Request(), &websocket.AcceptOptions{OriginPatterns: h.originPatterns})
+				if err == nil {
+					_ = conn.Close(roomDeletedStatus, "room not found")
+				}
+				return nil
+			}
 			return c.JSON(http.StatusNotFound, openapi.Error{Message: "room not found"})
 		}
 		return c.JSON(http.StatusInternalServerError, openapi.Error{Message: "Internal Server Error"})
@@ -131,6 +143,21 @@ func (s *WebSocketEventSender) SendRoom(_ context.Context, roomID model.RoomID, 
 
 func (s *WebSocketEventSender) SendParticipant(_ context.Context, roomID model.RoomID, userID model.UserID, event any) error {
 	return s.hub.sendParticipant(roomID, userID, event)
+}
+
+// 4004 は削除が確定し再接続できないことをクライアントに伝える。
+const roomDeletedStatus websocket.StatusCode = 4004
+
+func (s *WebSocketEventSender) CloseDeletedRoom(roomID model.RoomID) {
+	s.hub.mu.RLock()
+	clients := make([]*webSocketClient, 0, len(s.hub.clients[roomID]))
+	for client := range s.hub.clients[roomID] {
+		clients = append(clients, client)
+	}
+	s.hub.mu.RUnlock()
+	for _, client := range clients {
+		client.closeWithStatus(roomDeletedStatus, "room deleted")
+	}
 }
 
 type WebSocketHub struct {

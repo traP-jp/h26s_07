@@ -59,7 +59,11 @@ export interface paths {
         get: operations["getRoom"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * ルームを削除
+         * @description 管理者はルームとそのカード・抽選結果・チャット履歴を削除できる。
+         */
+        delete: operations["deleteRoom"];
         options?: never;
         head?: never;
         patch?: never;
@@ -839,6 +843,32 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    deleteRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ルーム ID。 */
+                roomId: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ルームを削除した。 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AdminRequired"];
+            404: components["responses"]["RoomNotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     joinRoom: {
         parameters: {
             query?: never;
@@ -1258,7 +1288,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description WebSocket 通信。 */
+            /** @description WebSocket 通信。ルームが削除された場合や接続先のルームが存在しない場合、サーバーはコード 4004 で接続を閉じる。 */
             101: {
                 headers: {
                     [name: string]: unknown;

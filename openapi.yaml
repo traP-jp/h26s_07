@@ -124,6 +124,28 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+    delete:
+      tags:
+        - rooms
+      summary: ルームを削除
+      description: 管理者はルームとそのカード・抽選結果・チャット履歴を削除できる。
+      operationId: deleteRoom
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+      responses:
+        "204":
+          description: ルームを削除した。
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
   /api/rooms/{roomId}/participants:
     post:
       tags:
@@ -469,7 +491,7 @@ paths:
             $ref: "#/components/schemas/WebSocketMode"
       responses:
         "101":
-          description: WebSocket 通信。
+          description: WebSocket 通信。ルームが削除された場合や接続先のルームが存在しない場合、サーバーはコード 4004 で接続を閉じる。
 
 components:
   securitySchemes:

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { apiClient } from '@/api/apiClient'
+import { useRoomConnection } from '@/composables/useRoomConnection'
 import { useRoomsStore } from '@/stores/rooms'
 
 const roomsStore = useRoomsStore()
@@ -11,6 +12,8 @@ const errorMessage = ref('')
 const props = defineProps<{
   roomCode: string
 }>()
+
+useRoomConnection(() => props.roomCode, { mode: 'display' })
 
 let roomId = ''
 

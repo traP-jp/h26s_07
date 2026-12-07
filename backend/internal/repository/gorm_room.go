@@ -1041,3 +1041,31 @@ func (r *GormRoomRepository) ActiveCodeExists(ctx context.Context, code model.Ro
 	err := gormDB(ctx, r.db).Model(&dbmodel.Room{}).Where("room_code = ? AND state <> ?", string(code), string(model.RoomStateFinished)).Count(&count).Error
 	return count > 0, err
 }
+
+func (r *GormRoomRepository) Delete(ctx context.Context, id model.RoomID) error {
+	return NewGormTransactionRunner(r.db).WithinTransaction(ctx, func(ctx context.Context) error {
+		tx := gormDB(ctx, r.db)
+		roomID := roomIDString(id)
+		cards := tx.Model(&dbmodel.RoomCard{}).Select("card_id").Where("room_id = ?", roomID)
+		if err := tx.Where("card_id IN (?)", cards).Delete(&dbmodel.RoomCardCell{}).Error; err != nil {
+			return err
+		}
+		for _, table := range []any{
+			&dbmodel.RoomMessage{}, &dbmodel.RoomBingoRecord{}, &dbmodel.RoomReachRecord{},
+			&dbmodel.RoomCard{}, &dbmodel.RoomPickedBall{}, &dbmodel.RoomParticipant{},
+			&dbmodel.RoomAdmin{}, &dbmodel.RoomUser{},
+		} {
+			if err := tx.Where("room_id = ?", roomID).Delete(table).Error; err != nil {
+				return err
+			}
+		}
+		result := tx.Where("room_id = ?", roomID).Delete(&dbmodel.Room{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrRoomNotFound
+		}
+		return nil
+	})
+}
