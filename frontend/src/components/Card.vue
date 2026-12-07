@@ -7,9 +7,17 @@ interface Props {
   roomCode: string
   isAdmin?: boolean
   isJoinable?: boolean
+  deleting?: boolean
 }
 
-const { title, description, roomCode, isAdmin = false, isJoinable = false } = defineProps<Props>()
+const {
+  title,
+  description,
+  roomCode,
+  isAdmin = false,
+  isJoinable = false,
+  deleting = false,
+} = defineProps<Props>()
 
 const joinUrl = computed(() => `/${roomCode}/participant`)
 const displayUrl = computed(() => `/${roomCode}/display`)
@@ -18,6 +26,7 @@ const controllerUrl = computed(() => `/${roomCode}/controller`)
 
 const emit = defineEmits<{
   join: []
+  delete: []
 }>()
 </script>
 
@@ -83,6 +92,16 @@ const emit = defineEmits<{
         target="_blank"
       >
         操作
+      </UButton>
+      <UButton
+        v-if="isAdmin"
+        color="error"
+        variant="ghost"
+        icon="i-lucide-trash-2"
+        :loading="deleting"
+        @click="emit('delete')"
+      >
+        削除
       </UButton>
     </div>
   </UCard>

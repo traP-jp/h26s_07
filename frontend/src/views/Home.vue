@@ -35,6 +35,24 @@ const waitingRooms = computed(() => {
   )
 })
 
+const deletingRoomId = ref<string | null>(null)
+const deleteError = ref('')
+
+async function confirmDeleteRoom(room: Room) {
+  if (deletingRoomId.value) return
+  const message = `「${room.settings.name}」（${room.roomCode}）を削除しますか？ カード・抽選結果・チャット履歴も削除されます。`
+  if (!window.confirm(message)) return
+  deletingRoomId.value = room.roomId
+  deleteError.value = ''
+  try {
+    await roomsStore.deleteRoom(room.roomId)
+  } catch (error) {
+    deleteError.value = error instanceof Error ? error.message : 'ルームの削除に失敗しました。'
+  } finally {
+    deletingRoomId.value = null
+  }
+}
+
 function openJoinModal(room: Room) {
   selectedRoom.value = room
   joinModalOpen.value = true
@@ -75,14 +93,17 @@ function confirmJoinRoom() {
     </div>
 
     <h2 class="text-3xl font-bold mb-4">あなたが管理しているルーム</h2>
+    <UAlert v-if="deleteError" :description="deleteError" color="error" class="mb-2" />
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2 mb-8">
-      <template v-for="room in adminRooms" :key="room.roomCode">
+      <template v-for="room in adminRooms" :key="room.roomId">
         <Card
           :title="room.settings.name"
           :description="room.settings.description"
           :room-code="room.roomCode"
           is-Admin
+          :deleting="deletingRoomId === room.roomId"
+          @delete="confirmDeleteRoom(room)"
         ></Card>
       </template>
     </div>

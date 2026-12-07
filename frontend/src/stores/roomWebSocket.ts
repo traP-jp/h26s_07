@@ -25,6 +25,7 @@ import type {
   ParticipantWebSocketEvent,
   WebSocketMode,
 } from '@/api/schema'
+import { roomDeletedCloseCode } from '@/api/apiClient'
 import { useCurrentUserStore } from '@/stores/currentUser'
 import { useRoomsStore } from '@/stores/rooms'
 
@@ -68,6 +69,7 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
   const status = ref<RoomWebSocketConnectionStatus>('idle')
   const reconnectAttempt = ref(0)
   const joinError = ref('')
+  const deletedRoomId = ref<RoomId | null>(null)
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let generation = 0
   let sawOffline = false
@@ -126,6 +128,7 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
     const join = options.join ?? false
     if (mode.value === connectionMode) disconnect()
     joinError.value = ''
+    deletedRoomId.value = null
 
     if (!roomCode) return
 
@@ -369,12 +372,19 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
       scheduleReconnect()
     })
 
-    nextSocket.addEventListener('close', () => {
+    nextSocket.addEventListener('close', (event) => {
       if (generation !== connectionGeneration || socket.value !== nextSocket) {
         return
       }
-      status.value = 'closed'
       socket.value = null
+      if (event.code === roomDeletedCloseCode) {
+        disconnect()
+        resetRoomState()
+        roomsStore.removeRoom(options.roomId)
+        deletedRoomId.value = options.roomId
+        return
+      }
+      status.value = 'closed'
       scheduleReconnect()
     })
   }
@@ -456,6 +466,7 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
     newChatMessages,
     reconnectAttempt,
     joinError,
+    deletedRoomId,
     socket,
     roomId,
     mode,
