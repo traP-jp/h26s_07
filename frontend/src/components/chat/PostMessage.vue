@@ -82,7 +82,7 @@ const post = async () => {
 path {
   fill: rgb(12, 185, 80);
 }
-#newMessage {
+.newMessage input {
   box-sizing: border-box;
   height: 32px;
   color: #cfcfcf;
@@ -94,7 +94,7 @@ path {
   font-size: 1em;
   line-height: 1.5;
 }
-#newMessage:focus {
+.newMessage input:focus {
   outline: 1px solid rgb(12, 185, 80);
 }
 
@@ -103,13 +103,13 @@ path {
   background: #ffffff;
 }
 
-.wrapper--light #newMessage {
+.wrapper--light .newMessage input {
   border: 1px solid rgb(35 63 105 / 0.16);
   background-color: #f8fafc;
   color: #1f3556;
 }
 
-.wrapper--light #newMessage::placeholder {
+.wrapper--light .newMessage input::placeholder {
   color: #8a9ab0;
 }
 </style>
