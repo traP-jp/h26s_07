@@ -29,7 +29,7 @@
    v24.17.0
 
    $ go version
-   go version go1.26.4 ...
+   go version go1.27.5 ...
 
    $ cd frontend
    $ pnpm -v

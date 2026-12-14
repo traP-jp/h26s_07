@@ -1,5 +1,5 @@
 [tools]
-go = "1.26.4"
+go = "1.27.5"
 
 [tasks.init]
 description = "バックエンドの依存関係を取得"
@@ -9,8 +9,11 @@ run = [
 ]
 
 [tasks."gen:api"]
-description = "OpenAPI spec からバックエンド用の Go 型を生成"
-run = "go tool oapi-codegen -config oapi-codegen.yaml ../openapi.yaml"
+description = "OpenAPI spec から Go のモデルと strict サーバーを生成"
+run = [
+  "go tool oapi-codegen -config internal/openapi/oapi-codegen.yaml ../openapi.yaml",
+  "go tool oapi-codegen -config internal/openapi/oapi-codegen-server.yaml ../openapi.yaml",
+]
 
 [tasks.dev]
 description = "デバッグ用 MariaDB に接続してバックエンドを起動"
