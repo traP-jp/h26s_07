@@ -62,7 +62,7 @@ func ConvertCardCellToOpenAPI(cell model.CardCell) openapi.CardCell {
 func ConvertLineIndexesToOpenAPI(lines []model.LineIndex) []openapi.Line {
 	result := make([]openapi.Line, 0, len(lines))
 	for _, line := range lines {
-		if indices, ok := LineCells(line); ok {
+		if indices, ok := model.LineCells(line); ok {
 			openapiLine := make(openapi.Line, 0, len(indices))
 			for _, index := range indices {
 				openapiLine = append(openapiLine, int(index))
@@ -71,15 +71,6 @@ func ConvertLineIndexesToOpenAPI(lines []model.LineIndex) []openapi.Line {
 		}
 	}
 	return result
-}
-
-func FindCard(room *model.Room, userID model.UserID) (model.Card, bool) {
-	for _, card := range room.Cards {
-		if card.OwnerUserID == userID {
-			return card, true
-		}
-	}
-	return model.Card{}, false
 }
 
 func BingoLineIndexes(room *model.Room, userID model.UserID) []model.LineIndex {
@@ -91,8 +82,4 @@ func BingoLineIndexes(room *model.Room, userID model.UserID) []model.LineIndex {
 	}
 	slices.Sort(lines)
 	return lines
-}
-
-func LineCells(line model.LineIndex) ([5]model.CellIndex, bool) {
-	return model.LineCells(line)
 }

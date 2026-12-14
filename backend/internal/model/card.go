@@ -7,10 +7,50 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
-	CardCellCount = 25
-	FreeCellIndex = 12
-)
+type CardID uuid.UUID
+
+type CardNumber string
+
+type Card struct {
+	CardID      CardID
+	CardNumber  CardNumber
+	OwnerUserID UserID
+	Cells       [25]CardCell
+}
+
+type CardChanges struct {
+	OpenedCellIndices []CellIndex
+	NewReachLines     []LineIndex
+	NewBingoLines     []LineIndex
+}
+
+type ParticipantCardUpdate struct {
+	UserID       UserID
+	Card         Card
+	CardChanges  CardChanges
+	ChangedCells []CardCell
+}
+
+func (number CardNumber) Valid() bool {
+	if len(number) != 36 {
+		return false
+	}
+	for _, r := range number {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func (room *Room) CardByUserID(userID UserID) (Card, bool) {
+	for _, card := range room.Cards {
+		if card.OwnerUserID == userID {
+			return card, true
+		}
+	}
+	return Card{}, false
+}
 
 func NewCard(cardID CardID, cardNumber CardNumber, owner UserID, numbers [24]BallNumber) (Card, error) {
 	if !cardNumber.Valid() {
@@ -99,70 +139,6 @@ func MakeRandomCard(owner UserID) (Card, error) {
 	return NewCard(CardID(cardID), CardNumber(cardNumber), owner, [24]BallNumber(numbers))
 }
 
-func (card *Card) Cell(index CellIndex) (CardCell, bool) {
-	if int(index) >= len(card.Cells) {
-		return CardCell{}, false
-	}
-	return card.Cells[index], true
-}
-
-func (card *Card) HasNumber(number BallNumber) bool {
-	for _, cell := range card.Cells {
-		if cell.Number != nil && *cell.Number == number {
-			return true
-		}
-	}
-	return false
-}
-
-func (card *Card) IsOpenLike(index CellIndex) bool {
-	cell, ok := card.Cell(index)
-	if !ok {
-		return false
-	}
-	return cell.CellState == CardCellStateOpen || cell.CellState == CardCellStateBingo
-}
-
-func (card *Card) OpenNumber(number BallNumber) []CellIndex {
-	opened := make([]CellIndex, 0)
-	for i := range card.Cells {
-		cell := &card.Cells[i]
-		if cell.Number == nil || *cell.Number != number {
-			continue
-		}
-		if cell.CellState == CardCellStateOpen || cell.CellState == CardCellStateBingo {
-			continue
-		}
-		cell.CellState = CardCellStateOpen
-		opened = append(opened, cell.Index)
-	}
-	return opened
-}
-
-func (card *Card) MarkBingoLines(lines []LineIndex) {
-	for _, line := range lines {
-		indices, ok := LineCells(line)
-		if !ok {
-			continue
-		}
-		for _, index := range indices {
-			card.Cells[index].CellState = CardCellStateBingo
-		}
-	}
-}
-
-func (card *Card) MarkReachLines(lines []LineIndex) {
-	for _, line := range lines {
-		index, ok := card.LastMissingCellIndex(line)
-		if !ok {
-			continue
-		}
-		if card.Cells[index].CellState == CardCellStateClosed {
-			card.Cells[index].CellState = CardCellStateReach
-		}
-	}
-}
-
 func (card *Card) NewBingoLines(records []BingoRecord) []LineIndex {
 	lines := make([]LineIndex, 0)
 	for _, line := range AllBingoLines() {
@@ -221,14 +197,6 @@ func (card *Card) NewlyOpenedCells(before Card) []CellIndex {
 	return opened
 }
 
-func (card *Card) ChangesFrom(before Card, newReachLines []LineIndex, newBingoLines []LineIndex) CardChanges {
-	return CardChanges{
-		OpenedCellIndices: card.NewlyOpenedCells(before),
-		NewReachLines:     append([]LineIndex(nil), newReachLines...),
-		NewBingoLines:     append([]LineIndex(nil), newBingoLines...),
-	}
-}
-
 func (card *Card) lineIsBingo(line LineIndex) bool {
 	indices, ok := LineCells(line)
 	if !ok {
@@ -247,10 +215,6 @@ func (card *Card) lineIsReach(line LineIndex) bool {
 	return ok
 }
 
-func isOpenLikeState(state CardCellState) bool {
-	return state == CardCellStateOpen || state == CardCellStateBingo
-}
-
 func hasBingoRecord(records []BingoRecord, userID UserID, line LineIndex) bool {
 	for _, record := range records {
 		if record.UserID == userID && record.Line == line {
@@ -258,11 +222,4 @@ func hasBingoRecord(records []BingoRecord, userID UserID, line LineIndex) bool {
 		}
 	}
 	return false
-}
-
-func numberInColumn(index CellIndex, number BallNumber) bool {
-	column := index / 5
-	min := BallNumber(column*15 + 1)
-	max := BallNumber((column + 1) * 15)
-	return number >= min && number <= max
 }

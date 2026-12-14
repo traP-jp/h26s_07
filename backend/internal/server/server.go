@@ -11,11 +11,16 @@ import (
 	"github.com/traP-jp/h26_07/backend/internal/config"
 	"github.com/traP-jp/h26_07/backend/internal/handler"
 	authmiddleware "github.com/traP-jp/h26_07/backend/internal/middleware"
-	"github.com/traP-jp/h26_07/backend/internal/repository"
+	"github.com/traP-jp/h26_07/backend/internal/openapi"
+	"github.com/traP-jp/h26_07/backend/internal/repository/gorm"
 	"github.com/traP-jp/h26_07/backend/internal/service"
 )
 
-func New(cfg config.Config, db *gorm.DB) *echo.Echo {
+func New(cfg config.Config, db *gorm.DB) (*echo.Echo, error) {
+	validate, err := authmiddleware.OpenAPIValidator()
+	if err != nil {
+		return nil, err
+	}
 	e := echo.New()
 
 	e.Use(middleware.Recover())
@@ -42,43 +47,36 @@ func New(cfg config.Config, db *gorm.DB) *echo.Echo {
 		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Forwarded-User"},
 	}))
 
-	registerRoutes(e, cfg, db)
+	registerRoutes(e, cfg, db, validate)
 
-	return e
+	return e, nil
 }
 
-func registerRoutes(e *echo.Echo, cfg config.Config, db *gorm.DB) {
-	healthHandler := handler.NewHealthHandler()
-	userHandler := handler.NewUserHandler()
+func registerRoutes(e *echo.Echo, cfg config.Config, db *gorm.DB, validate echo.MiddlewareFunc) {
+	e.GET("/healthz", handler.NewHealthHandler().Get)
 
-	e.GET("/healthz", healthHandler.Get)
-
-	api := e.Group("/api")
-	api.Use(authmiddleware.ForwardedUser)
-	api.GET("/me", userHandler.GetMe)
-
-	if db != nil {
-		transactionRunner := repository.NewGormTransactionRunner(db)
-		roomRepository := repository.NewGormRoomRepository(db)
-		webSocketHub := handler.NewWebSocketHub()
-		eventSender := handler.NewWebSocketEventSender(webSocketHub)
-		roomService := service.NewRoomService(transactionRunner, roomRepository, eventSender)
-		roomHandler := handler.NewRoomHandler(roomService)
-		roomWebSocketHandler := handler.NewRoomWebSocketHandler(roomService, webSocketHub, cfg.CORSAllowOrigins)
-		api.POST("/rooms", roomHandler.PostRoom)
-		api.GET("/rooms/:roomId", roomHandler.GetRoom)
-		api.GET("/rooms", roomHandler.ListRooms)
-		api.GET("/rooms/:roomId/ws", roomWebSocketHandler.Connect)
-		api.POST("/rooms/:roomId/participants", roomHandler.PostParticipant)
-		api.POST("/rooms/:roomId/chats", roomHandler.PostMessage)
-		api.GET("/rooms/:roomId/chats", roomHandler.GetMessages)
-		api.PUT("/rooms/:roomId/settings", roomHandler.PutSettings)
-		api.POST("/rooms/:roomId/control/qrcode/show", roomHandler.ShowQRCode)
-		api.POST("/rooms/:roomId/control/qrcode/hide", roomHandler.HideQRCode)
-		api.POST("/rooms/:roomId/control/start", roomHandler.StartGame)
-		api.POST("/rooms/:roomId/control/pick/start", roomHandler.PostPickStart)
-		api.POST("/rooms/:roomId/control/pick/cancel", roomHandler.PostPickCancel)
-		api.POST("/rooms/:roomId/control/finish", roomHandler.FinishGame)
-		api.POST("/rooms/:roomId/control/pick/finish", roomHandler.PostPickFinish)
+	api := e.Group("", authmiddleware.ForwardedUser, validate)
+	if db == nil {
+		httpHandler := openapi.NewStrictHandler(handler.NewHTTPHandler(nil), nil)
+		wrapper := openapi.ServerInterfaceWrapper{Handler: httpHandler}
+		api.GET("/api/me", wrapper.GetMe)
+		return
 	}
+
+	webSocketHub := handler.NewWebSocketHub()
+	eventSender := handler.NewWebSocketEventSender(webSocketHub)
+	roomService := service.NewServices(service.Transactions{
+		Room:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.RoomStore { return r }),
+		Message:     gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.MessageStore { return r }),
+		Participant: gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.ParticipantStore { return r }),
+		Game:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.GameStore { return r }),
+		Pick:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.PickStore { return r }),
+		Settings:    gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.SettingsStore { return r }),
+		QRCode:      gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.QRCodeStore { return r }),
+		Query:       gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.QueryStore { return r }),
+	}, eventSender)
+
+	openapi.RegisterHandlers(api, openapi.NewStrictHandler(handler.NewHTTPHandler(roomService), nil))
+	roomWebSocketHandler := handler.NewRoomWebSocketHandler(roomService, webSocketHub, cfg.CORSAllowOrigins)
+	e.GET("/api/rooms/:roomId/ws", roomWebSocketHandler.Connect, authmiddleware.ForwardedUser)
 }

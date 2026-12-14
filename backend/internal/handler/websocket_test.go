@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/traP-jp/h26_07/backend/internal/event"
 	"github.com/traP-jp/h26_07/backend/internal/model"
 	"github.com/traP-jp/h26_07/backend/internal/openapi"
 )
@@ -24,7 +25,7 @@ func TestSendRoomContinuesAfterClientError(t *testing.T) {
 	good := &webSocketClient{hub: hub, roomID: id, mode: openapi.Display, ctx: context.Background(), send: make(chan []byte, 64)}
 	hub.register(bad)
 	hub.register(good)
-	event := openapi.DisplayPickStartedEvent{Type: openapi.DisplayPickStartedEventTypePickStarted, Body: openapi.PickStartedBody{}}
+	event := event.DisplayPickStarted{}
 	if err := hub.sendRoom(id, event); err == nil {
 		t.Fatal("expected invalid client mode error")
 	}
@@ -71,7 +72,7 @@ func TestSlowClientReceivesCloseStatus(t *testing.T) {
 	good := &webSocketClient{hub: hub, roomID: id, mode: openapi.Display, ctx: ctx, send: make(chan []byte, 64)}
 	hub.register(slow)
 	hub.register(good)
-	event := openapi.DisplayPickStartedEvent{Type: openapi.DisplayPickStartedEventTypePickStarted, Body: openapi.PickStartedBody{}}
+	event := event.DisplayPickStarted{}
 	if err := hub.sendRoom(id, event); err == nil {
 		t.Fatal("expected slow client error")
 	}
@@ -89,8 +90,7 @@ func TestSlowClientReceivesCloseStatus(t *testing.T) {
 }
 
 func TestParticipantJoinedEventIsDisplayOnly(t *testing.T) {
-	body := openapi.ParticipantJoinedBody{Participant: openapi.User{UserID: "alice"}}
-	event := openapi.DisplayParticipantJoinedEvent{Type: openapi.ParticipantJoined, Body: body}
+	event := event.DisplayParticipantJoined{UserID: "alice"}
 	payload, err := marshalWebSocketEvent(openapi.Display, event)
 	if err != nil || strings.Contains(string(payload), `"participantCount"`) || !strings.Contains(string(payload), `"userId":"alice"`) {
 		t.Fatalf("payload %s, error %v", payload, err)
@@ -106,7 +106,6 @@ func TestInitializedEventIncludesFullActivityLogAndDisplayCounts(t *testing.T) {
 		model.RoomID(uuid.New()),
 		"123456",
 		model.RoomSettings{Name: "test", Admins: []model.UserID{"admin"}},
-		createdAt,
 	)
 	room.State = model.RoomStatePlaying
 	room.ReachRecords = []model.ReachRecord{{
@@ -136,5 +135,40 @@ func TestInitializedEventIncludesFullActivityLogAndDisplayCounts(t *testing.T) {
 				t.Fatalf("initialized payload contains obsolete field %s: %s", obsolete, text)
 			}
 		}
+	}
+}
+
+func TestParticipantDeliveryAcrossTabs(t *testing.T) {
+	hub := NewWebSocketHub()
+	id := model.RoomID(uuid.New())
+	register := func(room model.RoomID, user model.UserID, mode openapi.WebSocketMode) *webSocketClient {
+		c := &webSocketClient{roomID: room, userID: user, mode: mode, send: make(chan []byte, 4)}
+		hub.register(c)
+		return c
+	}
+	first := register(id, "alice", openapi.Participant)
+	second := register(id, "alice", openapi.Participant)
+	other := register(id, "bob", openapi.Participant)
+	display := register(id, "alice", openapi.Display)
+	elsewhere := register(model.RoomID(uuid.New()), "alice", openapi.Participant)
+	send := func() {
+		t.Helper()
+		if err := hub.sendParticipant(id, "alice", event.ParticipantPickStarted{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send()
+	hub.unregister(first)
+	send()
+	hub.unregister(second)
+	send()
+	if len(first.send) != 1 || len(second.send) != 2 {
+		t.Fatal("タブごとの登録・解除が反映されていない")
+	}
+	if len(other.send)+len(display.send)+len(elsewhere.send) != 0 {
+		t.Fatal("別ユーザー・表示画面・別ルームに個人通知が届いた")
+	}
+	if _, ok := hub.participants[participantKey{id, "alice"}]; ok {
+		t.Fatal("最後のタブを閉じても索引が残った")
 	}
 }

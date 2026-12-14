@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/traP-jp/h26_07/backend/internal/event"
 	"github.com/traP-jp/h26_07/backend/internal/openapi"
 )
 
@@ -27,128 +28,19 @@ func marshalWebSocketEventForMode(mode openapi.WebSocketMode, event any) ([]byte
 	return payload, true, err
 }
 
-func openapiWebSocketEvent(mode openapi.WebSocketMode, event any) (any, bool, error) {
-	switch mode {
-	case openapi.Participant:
-		return participantWebSocketEvent(event)
-	case openapi.Display:
-		return displayWebSocketEvent(event)
-	default:
+func openapiWebSocketEvent(mode openapi.WebSocketMode, value any) (any, bool, error) {
+	if !mode.Valid() {
 		return nil, false, fmt.Errorf("unknown websocket mode %q", mode)
 	}
-}
-
-func participantWebSocketEvent(event any) (openapi.ParticipantWebSocketEvent, bool, error) {
-	if wrapped, ok := event.(openapi.ParticipantWebSocketEvent); ok {
-		return wrapped, true, nil
-	}
-	if isDisplayWebSocketEvent(event) {
-		return openapi.ParticipantWebSocketEvent{}, false, nil
-	}
-
-	var result openapi.ParticipantWebSocketEvent
-	var err error
-	switch event := event.(type) {
+	switch e := value.(type) {
 	case openapi.ParticipantInitializedEvent:
-		err = result.FromParticipantInitializedEvent(event)
-	case openapi.ParticipantGameStartedEvent:
-		err = result.FromParticipantGameStartedEvent(event)
-	case openapi.ParticipantPickStartedEvent:
-		err = result.FromParticipantPickStartedEvent(event)
-	case openapi.ParticipantPickCanceledEvent:
-		err = result.FromParticipantPickCanceledEvent(event)
-	case openapi.ParticipantPickFinishedEvent:
-		err = result.FromParticipantPickFinishedEvent(event)
-	case openapi.ParticipantGameFinishedEvent:
-		err = result.FromParticipantGameFinishedEvent(event)
-	case openapi.ParticipantMessageCreatedEvent:
-		err = result.FromParticipantMessageCreatedEvent(event)
-	case openapi.ParticipantAllPickedEvent:
-		err = result.FromParticipantAllPickedEvent(event)
-	case openapi.ParticipantGameSettingsUpdatedEvent:
-		err = result.FromParticipantGameSettingsUpdatedEvent(event)
-	default:
-		return result, false, fmt.Errorf("%T is not a websocket event schema", event)
-	}
-	return result, true, err
-}
-
-func displayWebSocketEvent(event any) (openapi.DisplayWebSocketEvent, bool, error) {
-	if wrapped, ok := event.(openapi.DisplayWebSocketEvent); ok {
-		return wrapped, true, nil
-	}
-	if isParticipantWebSocketEvent(event) {
-		return openapi.DisplayWebSocketEvent{}, false, nil
-	}
-
-	var result openapi.DisplayWebSocketEvent
-	var err error
-	switch event := event.(type) {
-	case openapi.DisplayParticipantJoinedEvent:
-		err = result.FromDisplayParticipantJoinedEvent(event)
+		return e, mode == openapi.Participant, nil
 	case openapi.DisplayInitializedEvent:
-		err = result.FromDisplayInitializedEvent(event)
-	case openapi.DisplayGameStartedEvent:
-		err = result.FromDisplayGameStartedEvent(event)
-	case openapi.DisplayPickStartedEvent:
-		err = result.FromDisplayPickStartedEvent(event)
-	case openapi.DisplayPickCanceledEvent:
-		err = result.FromDisplayPickCanceledEvent(event)
-	case openapi.DisplayPickFinishedEvent:
-		err = result.FromDisplayPickFinishedEvent(event)
-	case openapi.DisplayGameFinishedEvent:
-		err = result.FromDisplayGameFinishedEvent(event)
-	case openapi.DisplayShowQRCodeEvent:
-		err = result.FromDisplayShowQRCodeEvent(event)
-	case openapi.DisplayHideQRCodeEvent:
-		err = result.FromDisplayHideQRCodeEvent(event)
-	case openapi.DisplayMessageCreatedEvent:
-		err = result.FromDisplayMessageCreatedEvent(event)
-	case openapi.DisplayAllPickedEvent:
-		err = result.FromDisplayAllPickedEvent(event)
-	case openapi.DisplayGameSettingsUpdatedEvent:
-		err = result.FromDisplayGameSettingsUpdatedEvent(event)
+		return e, mode == openapi.Display, nil
+	case event.Event:
+		target, payload, err := convertDomainWebSocketEvent(e)
+		return payload, target == mode, err
 	default:
-		return result, false, fmt.Errorf("%T is not a websocket event schema", event)
-	}
-	return result, true, err
-}
-
-func isParticipantWebSocketEvent(event any) bool {
-	switch event.(type) {
-	case openapi.ParticipantWebSocketEvent,
-		openapi.ParticipantInitializedEvent,
-		openapi.ParticipantGameStartedEvent,
-		openapi.ParticipantPickStartedEvent,
-		openapi.ParticipantPickCanceledEvent,
-		openapi.ParticipantPickFinishedEvent,
-		openapi.ParticipantGameFinishedEvent,
-		openapi.ParticipantMessageCreatedEvent,
-		openapi.ParticipantAllPickedEvent,
-		openapi.ParticipantGameSettingsUpdatedEvent:
-		return true
-	default:
-		return false
-	}
-}
-
-func isDisplayWebSocketEvent(event any) bool {
-	switch event.(type) {
-	case openapi.DisplayWebSocketEvent,
-		openapi.DisplayParticipantJoinedEvent,
-		openapi.DisplayInitializedEvent,
-		openapi.DisplayGameStartedEvent,
-		openapi.DisplayPickStartedEvent,
-		openapi.DisplayPickCanceledEvent,
-		openapi.DisplayPickFinishedEvent,
-		openapi.DisplayGameFinishedEvent,
-		openapi.DisplayShowQRCodeEvent,
-		openapi.DisplayHideQRCodeEvent,
-		openapi.DisplayMessageCreatedEvent,
-		openapi.DisplayAllPickedEvent,
-		openapi.DisplayGameSettingsUpdatedEvent:
-		return true
-	default:
-		return false
+		return nil, false, fmt.Errorf("unknown websocket event %T", value)
 	}
 }

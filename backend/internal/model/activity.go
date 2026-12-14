@@ -2,11 +2,14 @@ package model
 
 import (
 	"cmp"
-	"github.com/google/uuid"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
+
+type RecordID uuid.UUID
 
 type ActivityLogKind string
 
