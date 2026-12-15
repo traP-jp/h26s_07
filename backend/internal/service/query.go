@@ -9,9 +9,9 @@ import (
 
 func (s *QueryService) ListRooms(ctx context.Context) ([]model.RoomSummary, error) {
 	var rooms []*model.Room
-	err := s.tx(ctx, func(store repository.Repository) error {
+	err := s.tx(ctx, func(repo repository.Repository) error {
 		var err error
-		rooms, err = store.GetRooms(ctx)
+		rooms, err = repo.GetRooms(ctx)
 		return err
 	})
 	if err != nil {
@@ -27,23 +27,23 @@ func (s *QueryService) ListRooms(ctx context.Context) ([]model.RoomSummary, erro
 // 複数の SELECT で構成する初期状態は同じトランザクションで読み取る。
 func (s *QueryService) GetRoomDetail(ctx context.Context, id model.RoomID, user model.UserID) (model.RoomSummary, error) {
 	var detail model.RoomSummary
-	err := s.tx(ctx, func(store repository.Repository) error {
-		room, err := store.GetRoom(ctx, id)
+	err := s.tx(ctx, func(repo repository.Repository) error {
+		room, err := repo.GetRoom(ctx, id)
 		if err != nil {
 			return err
 		}
-		member, err := store.IsRoomMember(ctx, id, user)
+		member, err := repo.IsRoomMember(ctx, id, user)
 		if err != nil {
 			return err
 		}
 		if !member {
 			return model.ErrRoomForbidden
 		}
-		room.Participants, err = store.GetParticipants(ctx, id)
+		room.Participants, err = repo.GetParticipants(ctx, id)
 		if err != nil {
 			return err
 		}
-		if err := loadSettingsAndRecords(ctx, store, room); err != nil {
+		if err := loadSettingsAndRecords(ctx, repo, room); err != nil {
 			return err
 		}
 		detail = room.Summary()
@@ -54,12 +54,12 @@ func (s *QueryService) GetRoomDetail(ctx context.Context, id model.RoomID, user 
 
 func (s *QueryService) GetParticipantSnapshot(ctx context.Context, id model.RoomID, user model.UserID) (*model.Room, error) {
 	var snapshot *model.Room
-	err := s.tx(ctx, func(store repository.Repository) error {
-		room, err := store.GetRoom(ctx, id)
+	err := s.tx(ctx, func(repo repository.Repository) error {
+		room, err := repo.GetRoom(ctx, id)
 		if err != nil {
 			return err
 		}
-		joined, err := store.IsParticipant(ctx, id, user)
+		joined, err := repo.IsParticipant(ctx, id, user)
 		if err != nil {
 			return err
 		}
@@ -67,7 +67,7 @@ func (s *QueryService) GetParticipantSnapshot(ctx context.Context, id model.Room
 			return model.ErrRoomForbidden
 		}
 		if room.State != model.RoomStateWaiting {
-			card, err := store.GetOwnerCard(ctx, id, user)
+			card, err := repo.GetOwnerCard(ctx, id, user)
 			if err != nil {
 				return err
 			}
@@ -75,7 +75,7 @@ func (s *QueryService) GetParticipantSnapshot(ctx context.Context, id model.Room
 				room.Cards = []model.Card{*card}
 			}
 		}
-		if err := loadSnapshot(ctx, store, room); err != nil {
+		if err := loadSnapshot(ctx, repo, room); err != nil {
 			return err
 		}
 		snapshot = room
@@ -86,16 +86,16 @@ func (s *QueryService) GetParticipantSnapshot(ctx context.Context, id model.Room
 
 func (s *QueryService) GetDisplaySnapshot(ctx context.Context, id model.RoomID) (*model.Room, error) {
 	var snapshot *model.Room
-	err := s.tx(ctx, func(store repository.Repository) error {
-		room, err := store.GetRoom(ctx, id)
+	err := s.tx(ctx, func(repo repository.Repository) error {
+		room, err := repo.GetRoom(ctx, id)
 		if err != nil {
 			return err
 		}
-		room.Participants, err = store.GetParticipants(ctx, id)
+		room.Participants, err = repo.GetParticipants(ctx, id)
 		if err != nil {
 			return err
 		}
-		if err := loadSnapshot(ctx, store, room); err != nil {
+		if err := loadSnapshot(ctx, repo, room); err != nil {
 			return err
 		}
 		snapshot = room
@@ -104,25 +104,25 @@ func (s *QueryService) GetDisplaySnapshot(ctx context.Context, id model.RoomID) 
 	return snapshot, err
 }
 
-func loadSnapshot(ctx context.Context, store repository.Repository, room *model.Room) error {
+func loadSnapshot(ctx context.Context, repo repository.Repository, room *model.Room) error {
 	var err error
-	room.PickedBalls, err = store.GetPickedBalls(ctx, room.RoomID)
+	room.PickedBalls, err = repo.GetPickedBalls(ctx, room.RoomID)
 	if err != nil {
 		return err
 	}
-	return loadSettingsAndRecords(ctx, store, room)
+	return loadSettingsAndRecords(ctx, repo, room)
 }
 
-func loadSettingsAndRecords(ctx context.Context, store repository.Repository, room *model.Room) error {
+func loadSettingsAndRecords(ctx context.Context, repo repository.Repository, room *model.Room) error {
 	var err error
-	room.Settings.Admins, err = store.GetAdmins(ctx, room.RoomID)
+	room.Settings.Admins, err = repo.GetAdmins(ctx, room.RoomID)
 	if err != nil {
 		return err
 	}
-	room.BingoRecords, err = store.GetBingoRecords(ctx, room.RoomID)
+	room.BingoRecords, err = repo.GetBingoRecords(ctx, room.RoomID)
 	if err != nil {
 		return err
 	}
-	room.ReachRecords, err = store.GetReachRecords(ctx, room.RoomID)
+	room.ReachRecords, err = repo.GetReachRecords(ctx, room.RoomID)
 	return err
 }

@@ -384,8 +384,8 @@ func TestTransactionFailureDoesNotBroadcast(t *testing.T) {
 	mustSucceed(t, err)
 	tx := s.MessageService.tx
 	s.MessageService.tx = func(ctx context.Context, run func(repository.Repository) error) error {
-		return tx(ctx, func(store repository.Repository) error {
-			if err := run(store); err != nil {
+		return tx(ctx, func(repo repository.Repository) error {
+			if err := run(repo); err != nil {
 				return err
 			}
 			return errors.New("transaction failed")
@@ -492,12 +492,12 @@ func TestMutationRollsBackNoDrawableBalls(t *testing.T) {
 	ctx := context.Background()
 	before, err := repo.GetRoom(ctx, id)
 	mustSucceed(t, err)
-	err = s.QRCodeService.run(ctx, id, ordered, func(repo repository.Repository, _ *eventQueue) error {
+	err = s.QRCodeService.run(ctx, id, exclusive, func(repo repository.Repository) error {
 		if err := repo.UpdateRoomQRCode(ctx, id, !before.QrCodeVisible); err != nil {
 			return err
 		}
 		return model.ErrNoDrawableBalls
-	})
+	}, func(RoomEventSender) {})
 	if !errors.Is(err, model.ErrNoDrawableBalls) {
 		t.Fatalf("更新エラー = %v", err)
 	}

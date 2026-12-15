@@ -16,32 +16,35 @@ import (
 
 func (s *PickService) StartPick(ctx context.Context, roomID model.RoomID, actor model.UserID) error {
 	var domainErr error
-	err := s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	err := s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
 
-		room.PickedBalls, err = store.GetPickedBalls(ctx, roomID)
+		room.PickedBalls, err = repo.GetPickedBalls(ctx, roomID)
 		if err != nil {
 			return err
 		}
 		domainErr = room.StartPick(actor)
 		if errors.Is(domainErr, model.ErrNoDrawableBalls) {
 			// 球切れ状態をコミットしてから呼び出し元に通知する。
-			return store.UpdateRoomPickState(ctx, roomID, room.PickState)
+			return repo.UpdateRoomPickState(ctx, roomID, room.PickState)
 		}
 		if domainErr != nil {
 			return domainErr
 		}
-		if err := store.UpdateRoomPickState(ctx, roomID, room.PickState); err != nil {
+		if err := repo.UpdateRoomPickState(ctx, roomID, room.PickState); err != nil {
 			return err
 		}
 
-		events.room(event.DisplayPickStarted{})
-		events.room(event.ParticipantPickStarted{})
-
 		return nil
+	}, func(sender RoomEventSender) {
+		if domainErr != nil {
+			return
+		}
+		sender.SendRoom(ctx, roomID, event.DisplayPickStarted{})
+		sender.SendRoom(ctx, roomID, event.ParticipantPickStarted{})
 	})
 	if err != nil {
 		return err
@@ -50,8 +53,9 @@ func (s *PickService) StartPick(ctx context.Context, roomID model.RoomID, actor 
 }
 
 func (s *PickService) CancelPick(ctx context.Context, roomID model.RoomID, actor model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	var canceled bool
+	return s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
@@ -66,20 +70,25 @@ func (s *PickService) CancelPick(ctx context.Context, roomID model.RoomID, actor
 			return err
 		}
 
-		if err := store.UpdateRoomPickState(ctx, roomID, room.PickState); err != nil {
+		if err := repo.UpdateRoomPickState(ctx, roomID, room.PickState); err != nil {
 			return err
 		}
 
-		events.room(event.DisplayPickCanceled{})
-		events.room(event.ParticipantPickCanceled{})
-
+		canceled = true
 		return nil
+	}, func(sender RoomEventSender) {
+		if !canceled {
+			return
+		}
+		sender.SendRoom(ctx, roomID, event.DisplayPickCanceled{})
+		sender.SendRoom(ctx, roomID, event.ParticipantPickCanceled{})
 	})
 }
 
 func (s *PickService) FinishPick(ctx context.Context, roomID model.RoomID, actor model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	var savedResult model.PickFinishedResult
+	return s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
@@ -91,7 +100,7 @@ func (s *PickService) FinishPick(ctx context.Context, roomID model.RoomID, actor
 			return model.ErrRoomPickNotFinishable
 		}
 
-		if err := loadRoomGameData(ctx, store, room); err != nil {
+		if err := loadRoomGameData(ctx, repo, room); err != nil {
 			return err
 		}
 		picked, err := randomDrawableNumber(room.DrawableNumbers())
@@ -110,12 +119,14 @@ func (s *PickService) FinishPick(ctx context.Context, roomID model.RoomID, actor
 			return err
 		}
 
-		if err := persistPickResult(ctx, store, result, now); err != nil {
+		if err := persistPickResult(ctx, repo, result, now); err != nil {
 			return err
 		}
 
-		events.pickFinished(result)
+		savedResult = result
 		return nil
+	}, func(sender RoomEventSender) {
+		publishPickFinished(ctx, sender, savedResult)
 	})
 }
 

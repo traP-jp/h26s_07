@@ -9,8 +9,10 @@ import (
 )
 
 func (s *GameService) StartGame(ctx context.Context, roomID model.RoomID, user model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	var savedRoom *model.Room
+	var savedResult model.GameStartedResult
+	return s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
@@ -21,7 +23,7 @@ func (s *GameService) StartGame(ctx context.Context, roomID model.RoomID, user m
 			return nil
 		}
 
-		room.Participants, err = store.GetParticipants(ctx, roomID)
+		room.Participants, err = repo.GetParticipants(ctx, roomID)
 		if err != nil {
 			return err
 		}
@@ -37,26 +39,33 @@ func (s *GameService) StartGame(ctx context.Context, roomID model.RoomID, user m
 		if err != nil {
 			return err
 		}
-		if err := store.UpdateRoomState(ctx, roomID, room.State, room.PickState); err != nil {
+		if err := repo.UpdateRoomState(ctx, roomID, room.State, room.PickState); err != nil {
 			return err
 		}
-		if err := store.CreateCards(ctx, roomID, room.Cards); err != nil {
+		if err := repo.CreateCards(ctx, roomID, room.Cards); err != nil {
 			return err
 		}
-		if err := store.CreateCardCells(ctx, room.Cards); err != nil {
+		if err := repo.CreateCardCells(ctx, room.Cards); err != nil {
 			return err
 		}
-		events.room(event.DisplayGameStarted{})
-		for _, update := range result.ParticipantCards {
-			events.participant(update.UserID, event.ParticipantGameStarted{Room: room, Card: update.Card})
-		}
+		savedRoom, savedResult = room, result
 		return nil
+	}, func(sender RoomEventSender) {
+		if savedRoom == nil {
+			return
+		}
+		sender.SendRoom(ctx, roomID, event.DisplayGameStarted{})
+		for _, update := range savedResult.ParticipantCards {
+			sender.SendParticipant(ctx, roomID, update.UserID, event.ParticipantGameStarted{Room: savedRoom, Card: update.Card})
+		}
 	})
 }
 
 func (s *GameService) FinishGame(ctx context.Context, roomID model.RoomID, user model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	var savedRoom *model.Room
+	var savedResult model.GameFinishedResult
+	return s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
@@ -67,11 +76,11 @@ func (s *GameService) FinishGame(ctx context.Context, roomID model.RoomID, user 
 			return nil
 		}
 
-		room.Cards, err = store.GetCards(ctx, roomID)
+		room.Cards, err = repo.GetCards(ctx, roomID)
 		if err != nil {
 			return err
 		}
-		room.BingoRecords, err = store.GetBingoRecords(ctx, roomID)
+		room.BingoRecords, err = repo.GetBingoRecords(ctx, roomID)
 		if err != nil {
 			return err
 		}
@@ -79,22 +88,27 @@ func (s *GameService) FinishGame(ctx context.Context, roomID model.RoomID, user 
 		if err != nil {
 			return err
 		}
-		if err := store.UpdateRoomState(ctx, roomID, room.State, room.PickState); err != nil {
+		if err := repo.UpdateRoomState(ctx, roomID, room.State, room.PickState); err != nil {
 			return err
 		}
-		if result.PickCanceled {
-			events.room(event.DisplayPickCanceled{})
-			events.room(event.ParticipantPickCanceled{})
+		savedRoom, savedResult = room, result
+		return nil
+	}, func(sender RoomEventSender) {
+		if savedRoom == nil {
+			return
 		}
-		for _, update := range result.ParticipantUpdates {
-			events.participant(update.UserID, event.ParticipantGameFinished{
-				Room:      room,
+		if savedResult.PickCanceled {
+			sender.SendRoom(ctx, roomID, event.DisplayPickCanceled{})
+			sender.SendRoom(ctx, roomID, event.ParticipantPickCanceled{})
+		}
+		for _, update := range savedResult.ParticipantUpdates {
+			sender.SendParticipant(ctx, roomID, update.UserID, event.ParticipantGameFinished{
+				Room:      savedRoom,
 				Card:      update.Card,
-				PickState: room.PickState,
-				State:     room.State,
+				PickState: savedRoom.PickState,
+				State:     savedRoom.State,
 			})
 		}
-		events.room(event.DisplayGameFinished{PickState: room.PickState, State: room.State})
-		return nil
+		sender.SendRoom(ctx, roomID, event.DisplayGameFinished{PickState: savedRoom.PickState, State: savedRoom.State})
 	})
 }

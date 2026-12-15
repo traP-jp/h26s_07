@@ -13,12 +13,12 @@ import (
 
 func (s *MessageService) PostMessage(ctx context.Context, roomID model.RoomID, user model.UserID, content string) (*model.Message, error) {
 	var result *model.Message
-	err := s.run(ctx, roomID, concurrent, func(store repository.Repository, events *eventQueue) error {
-		state, err := store.GetRoomStateForShare(ctx, roomID)
+	err := s.run(ctx, roomID, shared, func(repo repository.Repository) error {
+		state, err := repo.GetRoomStateForShare(ctx, roomID)
 		if err != nil {
 			return err
 		}
-		member, err := store.IsRoomMember(ctx, roomID, user)
+		member, err := repo.IsRoomMember(ctx, roomID, user)
 		if err != nil {
 			return err
 		}
@@ -30,13 +30,14 @@ func (s *MessageService) PostMessage(ctx context.Context, roomID model.RoomID, u
 		if err != nil {
 			return err
 		}
-		if err := store.CreateMessage(ctx, roomID, createdMessage); err != nil {
+		if err := repo.CreateMessage(ctx, roomID, createdMessage); err != nil {
 			return err
 		}
-		events.room(event.ParticipantMessageCreated{Message: createdMessage})
-		events.room(event.DisplayMessageCreated{Message: createdMessage})
 		result = &createdMessage
 		return nil
+	}, func(sender RoomEventSender) {
+		sender.SendRoom(ctx, roomID, event.ParticipantMessageCreated{Message: *result})
+		sender.SendRoom(ctx, roomID, event.DisplayMessageCreated{Message: *result})
 	})
 	if err != nil {
 		return nil, err
@@ -46,19 +47,19 @@ func (s *MessageService) PostMessage(ctx context.Context, roomID model.RoomID, u
 
 func (s *MessageService) GetMessages(ctx context.Context, roomID model.RoomID, user model.UserID) ([]model.Message, error) {
 	var messages []model.Message
-	err := s.tx(ctx, func(store repository.Repository) error {
-		member, err := store.IsRoomMember(ctx, roomID, user)
+	err := s.tx(ctx, func(repo repository.Repository) error {
+		member, err := repo.IsRoomMember(ctx, roomID, user)
 		if err != nil {
 			return err
 		}
 		if !member {
 			// 所属がないときだけ、存在しないルームと権限不足を区別する。
-			if _, err := store.GetRoom(ctx, roomID); err != nil {
+			if _, err := repo.GetRoom(ctx, roomID); err != nil {
 				return err
 			}
 			return model.ErrRoomForbidden
 		}
-		messages, err = store.GetMessages(ctx, roomID)
+		messages, err = repo.GetMessages(ctx, roomID)
 		return err
 	})
 	return messages, err

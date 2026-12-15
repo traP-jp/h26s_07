@@ -22,8 +22,8 @@ func (s *SettingsService) PutSettings(
 	input RoomSettingsUpdate,
 ) (model.RoomSettings, error) {
 	var result model.RoomSettings
-	err := s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	err := s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
@@ -47,16 +47,17 @@ func (s *SettingsService) PutSettings(
 			return model.ErrRoomSettingsInvalid
 		}
 		room.Settings = settings
-		if err := store.UpdateRoomSettings(ctx, roomID, room.Settings); err != nil {
+		if err := repo.UpdateRoomSettings(ctx, roomID, room.Settings); err != nil {
 			return err
 		}
-		if err := updateRoomAdmins(ctx, store, room, previousAdmins); err != nil {
+		if err := updateRoomAdmins(ctx, repo, room, previousAdmins); err != nil {
 			return err
 		}
-		events.room(event.DisplayGameSettingsUpdated{Settings: room.Settings})
-		events.room(event.ParticipantGameSettingsUpdated{Settings: room.Settings})
 		result = room.Settings
 		return nil
+	}, func(sender RoomEventSender) {
+		sender.SendRoom(ctx, roomID, event.DisplayGameSettingsUpdated{Settings: result})
+		sender.SendRoom(ctx, roomID, event.ParticipantGameSettingsUpdated{Settings: result})
 	})
 	return result, err
 }

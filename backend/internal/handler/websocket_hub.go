@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 
 	"github.com/coder/websocket"
@@ -11,22 +12,6 @@ import (
 	"github.com/traP-jp/h26_07/backend/internal/model"
 	"github.com/traP-jp/h26_07/backend/internal/openapi"
 )
-
-type WebSocketEventSender struct {
-	hub *WebSocketHub
-}
-
-func NewWebSocketEventSender(hub *WebSocketHub) *WebSocketEventSender {
-	return &WebSocketEventSender{hub: hub}
-}
-
-func (s *WebSocketEventSender) SendRoom(_ context.Context, roomID model.RoomID, event event.Event) error {
-	return s.hub.sendRoom(roomID, event)
-}
-
-func (s *WebSocketEventSender) SendParticipant(_ context.Context, roomID model.RoomID, userID model.UserID, event event.Event) error {
-	return s.hub.sendParticipant(roomID, userID, event)
-}
 
 type participantKey struct {
 	roomID model.RoomID
@@ -86,7 +71,7 @@ func (h *WebSocketHub) unregister(client *webSocketClient) {
 	}
 }
 
-func (h *WebSocketHub) sendRoom(roomID model.RoomID, event any) error {
+func (h *WebSocketHub) SendRoom(ctx context.Context, roomID model.RoomID, event event.Event) error {
 	h.mu.RLock()
 	clientsByRoom := h.clients[roomID]
 	// 同じ表示モードには一度だけ JSON 化したデータを配る。
@@ -107,10 +92,13 @@ func (h *WebSocketHub) sendRoom(roomID model.RoomID, event any) error {
 			sendErr = errors.Join(sendErr, enqueueClients(clients, payload))
 		}
 	}
+	if sendErr != nil {
+		slog.ErrorContext(ctx, "room event broadcast failed", "room_id", roomID, "error", sendErr)
+	}
 	return sendErr
 }
 
-func (h *WebSocketHub) sendParticipant(roomID model.RoomID, userID model.UserID, event any) error {
+func (h *WebSocketHub) SendParticipant(ctx context.Context, roomID model.RoomID, userID model.UserID, event event.Event) error {
 	h.mu.RLock()
 	targets := h.participants[participantKey{roomID, userID}]
 	clients := make([]*webSocketClient, 0, len(targets))
@@ -122,10 +110,13 @@ func (h *WebSocketHub) sendParticipant(roomID model.RoomID, userID model.UserID,
 		return nil
 	}
 	payload, err := marshalWebSocketEvent(openapi.Participant, event)
-	if err != nil {
-		return err
+	if err == nil {
+		err = enqueueClients(clients, payload)
 	}
-	return enqueueClients(clients, payload)
+	if err != nil {
+		slog.ErrorContext(ctx, "room event broadcast failed", "room_id", roomID, "user_id", userID, "error", err)
+	}
+	return err
 }
 
 func enqueueClients(clients []*webSocketClient, payload []byte) error {

@@ -9,8 +9,9 @@ import (
 )
 
 func (s *QRCodeService) ShowQRCode(ctx context.Context, roomID model.RoomID, user model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	var changed bool
+	return s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
@@ -18,18 +19,24 @@ func (s *QRCodeService) ShowQRCode(ctx context.Context, roomID model.RoomID, use
 			return model.ErrRoomForbidden
 		}
 		room.QrCodeVisible = true
-		err = store.UpdateRoomQRCode(ctx, roomID, room.QrCodeVisible)
+		err = repo.UpdateRoomQRCode(ctx, roomID, room.QrCodeVisible)
 		if err != nil {
 			return err
 		}
-		events.room(event.DisplayShowQRCode{})
+		changed = true
 		return nil
+	}, func(sender RoomEventSender) {
+		if !changed {
+			return
+		}
+		sender.SendRoom(ctx, roomID, event.DisplayShowQRCode{})
 	})
 }
 
 func (s *QRCodeService) HideQRCode(ctx context.Context, roomID model.RoomID, user model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
-		room, err := getRoomForUpdate(ctx, store, roomID)
+	var changed bool
+	return s.run(ctx, roomID, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, roomID)
 		if err != nil {
 			return err
 		}
@@ -37,11 +44,16 @@ func (s *QRCodeService) HideQRCode(ctx context.Context, roomID model.RoomID, use
 			return model.ErrRoomForbidden
 		}
 		room.QrCodeVisible = false
-		err = store.UpdateRoomQRCode(ctx, roomID, room.QrCodeVisible)
+		err = repo.UpdateRoomQRCode(ctx, roomID, room.QrCodeVisible)
 		if err != nil {
 			return err
 		}
-		events.room(event.DisplayHideQRCode{})
+		changed = true
 		return nil
+	}, func(sender RoomEventSender) {
+		if !changed {
+			return
+		}
+		sender.SendRoom(ctx, roomID, event.DisplayHideQRCode{})
 	})
 }

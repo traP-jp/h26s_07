@@ -2,35 +2,44 @@ package service
 
 import (
 	"context"
-	"log/slog"
 	"sync"
 
-	"github.com/traP-jp/h26_07/backend/internal/event"
 	"github.com/traP-jp/h26_07/backend/internal/model"
 	"github.com/traP-jp/h26_07/backend/internal/repository"
 )
 
-// 購読開始とゲーム進行の順序を保ち、投稿・参加同士の DB 処理は並行させる。
+// subscriptions は、このプロセス内でルーム更新と WebSocket 購読開始の順序を調整する。
+// DB 上の整合性は repository のトランザクションとロックが担う。
 type subscriptions struct {
-	sender  RoomEventSender
+	sender RoomEventSender
+	// mu は entries と roomGate.refs を保護する。roomGate の取得待ち中は保持しない。
 	mu      sync.Mutex
 	entries map[model.RoomID]*roomGate
 }
 
 type roomGate struct {
+	// exclusive は排他、shared は共有ロックを使う。
+	// exclusive な更新は同じルームの投稿・参加や購読登録と重ならない。
 	sync.RWMutex
+	// publish はコミット後の通知バッチが同時に送られないようにする。
+	// shared な更新同士では、DB のコミット順と通知順は保証しない。
 	publish sync.Mutex
-	refs    int
+	// refs は gate を取得済み、または取得待ちの呼び出し数。
+	// 0 になった gate は entries から削除する。
+	refs int
 }
 
-type ordering int
+// roomLockMode は、同じルームの処理を直列化するか、並行実行してよいかを表す。
+type roomLockMode string
 
 const (
-	ordered ordering = iota
-	concurrent
+	// exclusive は同じルームの他の処理と重ねない。
+	exclusive roomLockMode = "exclusive"
+	// shared は shared の処理同士を並行実行する。
+	shared roomLockMode = "shared"
 )
 
-func (g *subscriptions) acquire(id model.RoomID, order ordering) (*roomGate, func()) {
+func (g *subscriptions) acquire(id model.RoomID, mode roomLockMode) (*roomGate, func()) {
 	g.mu.Lock()
 	if g.entries == nil {
 		g.entries = make(map[model.RoomID]*roomGate)
@@ -42,8 +51,9 @@ func (g *subscriptions) acquire(id model.RoomID, order ordering) (*roomGate, fun
 	}
 	entry.refs++
 	g.mu.Unlock()
+	// ロック取得待ちの間も refs を保持し、別の呼び出しが gate を削除しないようにする。
 	lock, unlock := entry.Lock, entry.Unlock
-	if order == concurrent {
+	if mode == shared {
 		lock, unlock = entry.RLock, entry.RUnlock
 	}
 	lock()
@@ -58,9 +68,9 @@ func (g *subscriptions) acquire(id model.RoomID, order ordering) (*roomGate, fun
 	}
 }
 
-// LockRoom は初期状態の読み取りから購読登録までイベントの割り込みを防ぐ。
+// LockRoom は初期状態の読み取りから購読登録まで排他し、その間に更新イベントが抜けるのを防ぐ。
 func (g *subscriptions) LockRoom(id model.RoomID) func() {
-	_, release := g.acquire(id, ordered)
+	_, release := g.acquire(id, exclusive)
 	return release
 }
 
@@ -69,34 +79,21 @@ type command struct {
 	gate *subscriptions
 }
 
-type eventQueue struct {
-	id      model.RoomID
-	sender  RoomEventSender
-	pending []func(context.Context) error
-}
-
-func (c command) run(ctx context.Context, id model.RoomID, order ordering, fn func(repository.Repository, *eventQueue) error) error {
-	gate, release := c.gate.acquire(id, order)
+func (c command) run(
+	ctx context.Context,
+	id model.RoomID,
+	mode roomLockMode,
+	save func(repository.Repository) error,
+	publish func(RoomEventSender),
+) error {
+	gate, release := c.gate.acquire(id, mode)
 	defer release()
-	queue := eventQueue{id: id, sender: c.gate.sender}
-	if err := c.tx(ctx, func(store repository.Repository) error { return fn(store, &queue) }); err != nil {
+	if err := c.tx(ctx, save); err != nil {
 		return err
 	}
-	// 同じ変更の通知をひとまとまりでキューに入れる。DB 接続はすでに返却済み。
+	// コミット後も購読登録と通知の順序を保つ。
 	gate.publish.Lock()
 	defer gate.publish.Unlock()
-	for _, send := range queue.pending {
-		if err := send(ctx); err != nil {
-			slog.ErrorContext(ctx, "room event broadcast failed", "room_id", id, "error", err)
-		}
-	}
+	publish(c.gate.sender)
 	return nil
-}
-
-func (q *eventQueue) room(value event.Event) {
-	q.pending = append(q.pending, func(ctx context.Context) error { return q.sender.SendRoom(ctx, q.id, value) })
-}
-
-func (q *eventQueue) participant(user model.UserID, value event.Event) {
-	q.pending = append(q.pending, func(ctx context.Context) error { return q.sender.SendParticipant(ctx, q.id, user, value) })
 }

@@ -1,13 +1,14 @@
 package service
 
 import (
+	"context"
 	"slices"
 
 	"github.com/traP-jp/h26_07/backend/internal/event"
 	"github.com/traP-jp/h26_07/backend/internal/model"
 )
 
-func (s *eventQueue) pickFinished(result model.PickFinishedResult) {
+func publishPickFinished(ctx context.Context, sender RoomEventSender, result model.PickFinishedResult) {
 	room := result.Room
 	newIDs := make(map[model.RecordID]bool, len(result.NewBingoRecords)+len(result.NewReachRecords))
 	for _, record := range result.NewBingoRecords {
@@ -20,7 +21,7 @@ func (s *eventQueue) pickFinished(result model.PickFinishedResult) {
 	if len(newIDs) > 0 {
 		entries = slices.DeleteFunc(room.ActivityLog(), func(entry model.ActivityLogEntry) bool { return !newIDs[entry.ID] })
 	}
-	s.room(event.DisplayPickFinished{
+	sender.SendRoom(ctx, room.RoomID, event.DisplayPickFinished{
 		Entries:     entries,
 		PickedBall:  result.PickedBall,
 		PickState:   room.PickState,
@@ -28,7 +29,7 @@ func (s *eventQueue) pickFinished(result model.PickFinishedResult) {
 	})
 
 	for _, update := range result.ParticipantUpdates {
-		s.participant(update.UserID, event.ParticipantPickFinished{
+		sender.SendParticipant(ctx, room.RoomID, update.UserID, event.ParticipantPickFinished{
 			Room:        room,
 			Card:        update.Card,
 			Changes:     update.CardChanges,
@@ -40,7 +41,7 @@ func (s *eventQueue) pickFinished(result model.PickFinishedResult) {
 	}
 
 	if result.AllPicked {
-		s.room(event.DisplayAllPicked{PickedBalls: room.PickedBalls})
-		s.room(event.ParticipantAllPicked{PickedBalls: room.PickedBalls})
+		sender.SendRoom(ctx, room.RoomID, event.DisplayAllPicked{PickedBalls: room.PickedBalls})
+		sender.SendRoom(ctx, room.RoomID, event.ParticipantAllPicked{PickedBalls: room.PickedBalls})
 	}
 }

@@ -32,7 +32,7 @@ func TestSendRoomContinuesAfterClientError(t *testing.T) {
 	hub.register(bad)
 	hub.register(good)
 	event := event.DisplayPickStarted{}
-	if err := hub.sendRoom(id, event); err == nil {
+	if err := hub.SendRoom(context.Background(), id, event); err == nil {
 		t.Fatal("expected invalid client mode error")
 	}
 	if len(good.send) != 1 {
@@ -86,7 +86,7 @@ func TestSlowClientReceivesCloseStatus(t *testing.T) {
 	hub.register(slow)
 	hub.register(good)
 	event := event.DisplayPickStarted{}
-	if err := hub.sendRoom(id, event); err == nil {
+	if err := hub.SendRoom(ctx, id, event); err == nil {
 		t.Fatal("expected slow client error")
 	}
 	if len(good.send) != 1 {
@@ -172,7 +172,7 @@ func TestParticipantDeliveryAcrossTabs(t *testing.T) {
 	elsewhere := register(model.RoomID(uuid.New()), "alice", openapi.Participant)
 	send := func() {
 		t.Helper()
-		if err := hub.sendParticipant(id, "alice", event.ParticipantPickStarted{}); err != nil {
+		if err := hub.SendParticipant(context.Background(), id, "alice", event.ParticipantPickStarted{}); err != nil {
 			t.Fatal(err)
 		}
 	}

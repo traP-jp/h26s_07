@@ -31,11 +31,11 @@ func (s *RoomService) CreateRoom(ctx context.Context, settings model.RoomSetting
 			return nil, err
 		}
 		room := model.NewRoom(model.RoomID(uuid), model.RoomCode(generatedCode), settings)
-		err = s.tx(ctx, func(store repository.Repository) error {
-			if err := store.CreateRoom(ctx, room); err != nil {
+		err = s.tx(ctx, func(repo repository.Repository) error {
+			if err := repo.CreateRoom(ctx, room); err != nil {
 				return err
 			}
-			return createRoomAdmins(ctx, store, room.RoomID, sortedRoomUsers(room.Settings.Admins))
+			return createRoomAdmins(ctx, repo, room.RoomID, sortedRoomUsers(room.Settings.Admins))
 		})
 		if errors.Is(err, repository.ErrRoomCodeConflict) {
 			continue
