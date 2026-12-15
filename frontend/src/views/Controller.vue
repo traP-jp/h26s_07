@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { onKeyStroke } from '@vueuse/core'
 import { apiClient } from '@/api/apiClient'
 import { useRoomsStore } from '@/stores/rooms'
 
@@ -38,6 +39,7 @@ const qrCodeShowed = ref(false)
 const startModal = ref(false)
 const finishModal = ref(false)
 const finishedModal = ref(false)
+const shortcutsOpen = ref(false)
 
 const getLatestInfo = async () => {
   const { data, error } = await apiClient.GET('/api/rooms/{roomId}', {
@@ -192,6 +194,26 @@ const clickHideQr = async () => {
   await getLatestInfo()
   isDisabled.value = false
 }
+const controls = ref<HTMLElement | null>(null)
+
+onKeyStroke([' ', 'Escape', 'q'], (event) => {
+  if (event.defaultPrevented || event.repeat || event.isComposing) return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (startModal.value || finishModal.value || finishedModal.value || shortcutsOpen.value) return
+  if (event.target instanceof Element) {
+    if (event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return
+    if (event.key === ' ' && event.target.closest('button, a, [role="button"]')) return
+  }
+
+  const key = event.key === ' ' ? 'Space' : event.key
+  const button = controls.value?.querySelector<HTMLButtonElement>(
+    `button[aria-keyshortcuts="${key}"]:enabled`,
+  )
+  if (button) {
+    event.preventDefault()
+    button.click()
+  }
+})
 </script>
 
 <template>
@@ -251,9 +273,34 @@ const clickHideQr = async () => {
       {{ errorMessage }}　ゲームの操作を続けるには再読み込みしてください。
     </div>
     <template v-else>
-      <h2 class="text-3xl font-bold mb-6">ルーム{{ props.roomCode }}の操作</h2>
+      <div class="mb-6 flex items-center gap-2">
+        <h2 class="text-3xl font-bold">ルーム{{ props.roomCode }}の操作</h2>
+        <UPopover v-model:open="shortcutsOpen" arrow>
+          <UButton
+            label="?"
+            aria-label="キーボードショートカットを表示"
+            color="neutral"
+            variant="soft"
+            class="size-7 justify-center rounded-full font-bold"
+          />
 
-      <div class="controller-buttons grid min-h-0 flex-1 grid-rows-5 gap-2 sm:gap-4">
+          <template #content>
+            <div class="space-y-3 p-4 text-sm">
+              <h3 class="font-semibold">キーボードショートカット</h3>
+              <dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+                <dt><UKbd>Space</UKbd></dt>
+                <dd>抽選を開始・終了</dd>
+                <dt><UKbd>Esc</UKbd></dt>
+                <dd>抽選をキャンセル</dd>
+                <dt><UKbd>Q</UKbd></dt>
+                <dd>QRコードの表示・非表示</dd>
+              </dl>
+            </div>
+          </template>
+        </UPopover>
+      </div>
+
+      <div ref="controls" class="controller-buttons grid min-h-0 flex-1 grid-rows-5 gap-2 sm:gap-4">
         <template v-if="!gameStarted">
           <UButton
             variant="solid"
@@ -278,6 +325,7 @@ const clickHideQr = async () => {
               variant="solid"
               class="pick-start row-span-3 min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
               @click="clickPickStart()"
+              aria-keyshortcuts="Space"
               :disabled="isDisabled || pickExhausted"
             >
               <span class="pick-label flex flex-col items-center justify-center whitespace-nowrap">
@@ -292,6 +340,7 @@ const clickHideQr = async () => {
               variant="solid"
               class="row-span-2 min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
               @click="clickPickFinish()"
+              aria-keyshortcuts="Space"
               :disabled="isDisabled"
             >
               <span class="flex flex-col items-center justify-center gap-4">
@@ -308,6 +357,7 @@ const clickHideQr = async () => {
               variant="outline"
               class="min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
               @click="clickPickCancel()"
+              aria-keyshortcuts="Escape"
               :disabled="isDisabled"
             >
               <span class="flex flex-col items-center justify-center gap-4">
@@ -341,6 +391,7 @@ const clickHideQr = async () => {
             variant="soft"
             class="min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
             @click="clickHideQr()"
+            aria-keyshortcuts="q"
             :disabled="isDisabled"
           >
             <span class="flex flex-col items-center justify-center gap-4">
@@ -362,6 +413,7 @@ const clickHideQr = async () => {
             variant="soft"
             class="min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
             @click="clickShowQr()"
+            aria-keyshortcuts="q"
             :disabled="isDisabled"
           >
             <span class="flex flex-col items-center justify-center gap-4">
