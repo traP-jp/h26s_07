@@ -245,13 +245,13 @@ const clickHideQr = async () => {
     </template>
   </UModal>
 
-  <UContainer class="controller-page flex flex-col gap-2 py-2 sm:gap-4 sm:py-4">
+  <UContainer class="controller-page flex flex-col pt-6 pb-2 sm:pb-4">
     <div v-if="loading">読み込み中...</div>
     <div v-else-if="errorMessage">
       {{ errorMessage }}　ゲームの操作を続けるには再読み込みしてください。
     </div>
     <template v-else>
-      <h2 class="text-xl font-bold sm:text-3xl">ルーム{{ props.roomCode }}の操作</h2>
+      <h2 class="text-3xl font-bold mb-6">ルーム{{ props.roomCode }}の操作</h2>
 
       <div class="controller-buttons grid min-h-0 flex-1 grid-rows-5 gap-2 sm:gap-4">
         <template v-if="!gameStarted">
@@ -393,8 +393,7 @@ const clickHideQr = async () => {
   height: calc(100dvh - var(--ui-header-height));
 }
 
-@media (max-height: 600px) {
-  .controller-page,
+@media (max-height: 640px) {
   .controller-buttons {
     gap: 4px;
   }
@@ -409,7 +408,7 @@ const clickHideQr = async () => {
     gap: 0.5rem;
   }
 
-  .controller-buttons :deep(.iconify) {
+  .controller-buttons :deep(svg) {
     width: 1em;
     height: 1em;
   }
