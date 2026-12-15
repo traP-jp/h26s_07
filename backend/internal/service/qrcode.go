@@ -14,9 +14,10 @@ func (s *QRCodeService) ShowQRCode(ctx context.Context, roomID model.RoomID, use
 		if err != nil {
 			return err
 		}
-		if err := room.ShowQRCode(user); err != nil {
-			return err
+		if !room.IsAdmin(user) {
+			return model.ErrRoomForbidden
 		}
+		room.QrCodeVisible = true
 		err = store.UpdateRoomQRCode(ctx, roomID, room.QrCodeVisible)
 		if err != nil {
 			return err
@@ -32,9 +33,10 @@ func (s *QRCodeService) HideQRCode(ctx context.Context, roomID model.RoomID, use
 		if err != nil {
 			return err
 		}
-		if err := room.HideQRCode(user); err != nil {
-			return err
+		if !room.IsAdmin(user) {
+			return model.ErrRoomForbidden
 		}
+		room.QrCodeVisible = false
 		err = store.UpdateRoomQRCode(ctx, roomID, room.QrCodeVisible)
 		if err != nil {
 			return err

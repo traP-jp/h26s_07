@@ -32,9 +32,16 @@ func (s *SettingsService) PutSettings(ctx context.Context, roomID model.RoomID, 
 			Description: input.Description,
 			Admins:      admins,
 		}
-		if err := room.UpdateSettings(user, settings); err != nil {
-			return err
+		if !room.IsAdmin(user) {
+			return model.ErrRoomForbidden
 		}
+		if room.State == model.RoomStateFinished {
+			return model.ErrRoomNotConfigurable
+		}
+		if !settings.Valid() {
+			return model.ErrRoomSettingsInvalid
+		}
+		room.Settings = settings
 		if err := store.UpdateRoomSettings(ctx, roomID, room.Settings); err != nil {
 			return err
 		}
