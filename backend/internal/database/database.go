@@ -13,7 +13,7 @@ import (
 
 func OpenAndMigrate(ctx context.Context, dsn string) (*gorm.DB, func() error, error) {
 	if dsn == "" {
-		return nil, nil, errors.New("database connection is required: set DATABASE_URL or DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME")
+		return nil, nil, errors.New("database connection is required: set DATABASE_URL or NS_MARIADB_* variables")
 	}
 
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
