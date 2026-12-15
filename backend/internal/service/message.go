@@ -14,7 +14,7 @@ import (
 func (s *MessageService) PostMessage(ctx context.Context, roomID model.RoomID, user model.UserID, content string) (*model.Message, error) {
 	var result *model.Message
 	err := s.run(ctx, roomID, shared, func(repo repository.Repository) error {
-		state, err := repo.GetRoomStateForShare(ctx, roomID)
+		state, err := repo.GetRoomState(ctx, roomID)
 		if err != nil {
 			return err
 		}
@@ -22,11 +22,17 @@ func (s *MessageService) PostMessage(ctx context.Context, roomID model.RoomID, u
 		if err != nil {
 			return err
 		}
+		if !member {
+			return model.ErrRoomMessageNotAllowed
+		}
+		if state == model.RoomStateFinished {
+			return model.ErrRoomMessageNotPostable
+		}
 		messageID, err := uuid.NewV7()
 		if err != nil {
 			return err
 		}
-		createdMessage, err := model.NewMessage(state, member, user, content, time.Now(), model.MessageID(messageID))
+		createdMessage, err := model.NewMessage(user, content, time.Now(), model.MessageID(messageID))
 		if err != nil {
 			return err
 		}

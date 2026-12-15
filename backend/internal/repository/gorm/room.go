@@ -105,6 +105,15 @@ func (r *Repository) UpdateRoomQRCode(ctx context.Context, roomID model.RoomID, 
 	return err
 }
 
+func (r *Repository) GetRoomState(ctx context.Context, roomID model.RoomID) (model.RoomState, error) {
+	row, err := gorm.G[dbmodel.Room](r.db).
+		Select("state").Where("room_id = ?", uuid.UUID(roomID)).Take(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", model.ErrRoomNotFound
+	}
+	return model.RoomState(row.State), err
+}
+
 func (r *Repository) GetRoomStateForShare(ctx context.Context, roomID model.RoomID) (model.RoomState, error) {
 	row, err := gorm.G[dbmodel.Room](r.db, clause.Locking{Strength: "SHARE"}).
 		Select("state").Where("room_id = ?", uuid.UUID(roomID)).Take(ctx)

@@ -17,7 +17,8 @@ type RoomRepository interface {
 	GetRooms(ctx context.Context) ([]*model.Room, error)
 	// GetRoomForUpdate は呼び出し元のトランザクションが終わるまでルームの行をロックする。
 	GetRoomForUpdate(ctx context.Context, roomID model.RoomID) (*model.Room, error)
-	// GetRoomStateForShare は投稿・参加中の状態変更を防ぎ、共有ロック同士は競合させない。
+	GetRoomState(ctx context.Context, roomID model.RoomID) (model.RoomState, error)
+	// GetRoomStateForShare は参加登録のトランザクションが終わるまで状態変更を防ぐ。
 	GetRoomStateForShare(ctx context.Context, roomID model.RoomID) (model.RoomState, error)
 	UpdateRoomSettings(ctx context.Context, roomID model.RoomID, settings model.RoomSettings) error
 	UpdateRoomState(ctx context.Context, roomID model.RoomID, state model.RoomState, pickState model.RoomPickState) error

@@ -16,22 +16,14 @@ type Message struct {
 	CreatedAt time.Time
 }
 
-func NewMessage(state RoomState, isMember bool, user UserID, content string, now time.Time, messageID MessageID) (Message, error) {
-	if !isMember {
-		return Message{}, ErrRoomMessageNotAllowed
-	}
-	if state == RoomStateFinished {
-		return Message{}, ErrRoomMessageNotPostable
-	}
+func NewMessage(user UserID, content string, now time.Time, messageID MessageID) (Message, error) {
 	if content == "" || utf8.RuneCountInString(content) > 500 {
 		return Message{}, ErrMessageInvalid
 	}
-	message := Message{
+	return Message{
 		MessageID: messageID,
 		Content:   content,
 		Author:    user,
 		CreatedAt: now,
-	}
-
-	return message, nil
+	}, nil
 }
