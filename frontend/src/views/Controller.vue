@@ -276,33 +276,13 @@ const clickHideQr = async () => {
           <template v-if="!pickStarted">
             <UButton
               variant="solid"
-              class="row-span-3 min-h-0 h-full w-full overflow-hidden rounded-2xl text-6xl font-extrabold leading-none grid place-items-center"
+              class="pick-start row-span-3 min-h-0 h-full w-full overflow-hidden rounded-2xl text-[32px] font-extrabold leading-none grid place-items-center"
               @click="clickPickStart()"
-              v-if="!pickExhausted"
-              :disabled="isDisabled"
+              :disabled="isDisabled || pickExhausted"
             >
-              <span class="flex flex-col items-center justify-center gap-4">
-                <UIcon name="i-lucide-circle-play" class="size-32" />
-                <div>
-                  <span class="whitespace-nowrap">抽選</span>
-                  <span class="whitespace-nowrap">を</span>
-                  <span class="whitespace-nowrap">開始</span>
-                </div>
-              </span>
-            </UButton>
-            <UButton
-              variant="solid"
-              class="row-span-3 min-h-0 h-full w-full overflow-hidden rounded-2xl text-6xl font-extrabold leading-none grid place-items-center"
-              disabled
-              v-else
-            >
-              <span class="flex flex-col items-center justify-center gap-4">
-                <UIcon name="i-lucide-x" class="size-32" />
-                <div>
-                  <span class="whitespace-nowrap">抽選</span>
-                  <span class="whitespace-nowrap">を</span>
-                  <span class="whitespace-nowrap">開始</span>
-                </div>
+              <span class="pick-label flex flex-col items-center justify-center whitespace-nowrap">
+                <UIcon :name="pickExhausted ? 'i-lucide-x' : 'i-lucide-circle-play'" />
+                抽選を開始
               </span>
             </UButton>
           </template>
@@ -424,7 +404,7 @@ const clickHideQr = async () => {
     font-size: clamp(1rem, 5dvh, 1.75rem);
   }
 
-  .controller-buttons .flex-col {
+  .controller-buttons .flex-col:not(.pick-label) {
     flex-direction: row;
     gap: 0.5rem;
   }
@@ -432,6 +412,30 @@ const clickHideQr = async () => {
   .controller-buttons :deep(.iconify) {
     width: 1em;
     height: 1em;
+  }
+}
+
+.pick-start {
+  container-type: size;
+}
+
+.pick-start .pick-label {
+  --icon-size: min(8rem, 58cqh);
+  font-size: max(1em, min(3.75rem, 19cqw, 30cqh));
+  gap: min(1rem, 4cqh);
+}
+
+.pick-start .pick-label :deep(.iconify) {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+@container (min-aspect-ratio: 3/1) {
+  .pick-start .pick-label {
+    --icon-size: min(8rem, 76cqh);
+    flex-direction: row;
+    font-size: max(1em, min(3.75rem, 40cqh));
+    gap: min(1rem, 8cqh);
   }
 }
 </style>
