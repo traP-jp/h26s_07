@@ -14,7 +14,10 @@ import (
 func convertParticipantsToOpenAPI(participants []model.Participant) []openapi.ParticipantSummary {
 	result := make([]openapi.ParticipantSummary, 0, len(participants))
 	for _, participant := range participants {
-		result = append(result, openapi.ParticipantSummary{User: openapi.User{UserID: openapi.UserID(participant.UserID)}, JoinedAt: participant.JoinedAt})
+		result = append(result, openapi.ParticipantSummary{
+			User:     openapi.User{UserID: openapi.UserID(participant.UserID)},
+			JoinedAt: participant.JoinedAt,
+		})
 	}
 	return result
 }
@@ -67,7 +70,9 @@ func (h *HTTPHandler) CreateRoom(ctx context.Context, req openapi.CreateRoomRequ
 	room, err := h.roomService.CreateRoom(ctx, convertRoomSettingsToModel(req.Body.Settings), authmiddleware.UserID(ctx))
 	if err != nil {
 		if errors.Is(err, model.ErrRoomSettingsInvalid) {
-			return openapi.CreateRoom400JSONResponse{BadRequestJSONResponse: openapi.BadRequestJSONResponse{Message: "invalid room settings"}}, nil
+			return openapi.CreateRoom400JSONResponse{
+				BadRequestJSONResponse: openapi.BadRequestJSONResponse{Message: "invalid room settings"},
+			}, nil
 		}
 		return nil, err
 	}

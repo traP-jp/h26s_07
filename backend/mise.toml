@@ -1,5 +1,6 @@
 [tools]
 go = "1.27.5"
+golangci-lint = "2.16.0"
 
 [tasks.init]
 description = "バックエンドの依存関係を取得"
@@ -25,7 +26,7 @@ run = "gofmt -w ."
 
 [tasks.lint]
 description = "lint を実行"
-run = "go vet ./..."
+run = "golangci-lint run"
 
 [tasks."db:migrate"]
 description = "GORM AutoMigrate をデバッグ用 MariaDB に適用"

@@ -22,7 +22,10 @@ func convertMessageToOpenAPI(message model.Message) openapi.Message {
 	}
 }
 
-func (h *HTTPHandler) CreateMessage(ctx context.Context, req openapi.CreateMessageRequestObject) (openapi.CreateMessageResponseObject, error) {
+func (h *HTTPHandler) CreateMessage(
+	ctx context.Context,
+	req openapi.CreateMessageRequestObject,
+) (openapi.CreateMessageResponseObject, error) {
 	userID := authmiddleware.UserID(ctx)
 	content := req.Body.Content
 	message, err := h.roomService.PostMessage(ctx, model.RoomID(req.RoomID), userID, content)

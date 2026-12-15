@@ -87,7 +87,12 @@ func (s *GameService) FinishGame(ctx context.Context, roomID model.RoomID, user 
 			events.room(event.ParticipantPickCanceled{})
 		}
 		for _, update := range result.ParticipantUpdates {
-			events.participant(update.UserID, event.ParticipantGameFinished{Room: room, Card: update.Card, PickState: room.PickState, State: room.State})
+			events.participant(update.UserID, event.ParticipantGameFinished{
+				Room:      room,
+				Card:      update.Card,
+				PickState: room.PickState,
+				State:     room.State,
+			})
 		}
 		events.room(event.DisplayGameFinished{PickState: room.PickState, State: room.State})
 		return nil

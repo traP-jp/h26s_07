@@ -119,7 +119,8 @@ func TestStrictRoomRoutes(t *testing.T) {
 
 	var rooms []openapi.Room
 	decode(request(http.MethodGet, "/api/rooms", "alice", "", http.StatusOK), &rooms)
-	if len(rooms) != 1 || rooms[0].RoomID != room.RoomID || rooms[0].State != openapi.RoomState("finished") || rooms[0].Settings.Name != "Updated" {
+	if len(rooms) != 1 ||
+		rooms[0].RoomID != room.RoomID || rooms[0].State != openapi.RoomState("finished") || rooms[0].Settings.Name != "Updated" {
 		t.Fatalf("unexpected room list: %+v", rooms)
 	}
 
@@ -158,7 +159,10 @@ func TestOpenAPIRequestValidation(t *testing.T) {
 		{"未定義の項目", `{"settings":{"name":"test","description":"","extra":true}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, route := range []struct{ method, path string }{{http.MethodPost, "/api/rooms"}, {http.MethodPut, "/api/rooms/11111111-1111-4111-8111-111111111111/settings"}} {
+			for _, route := range []struct{ method, path string }{
+				{http.MethodPost, "/api/rooms"},
+				{http.MethodPut, "/api/rooms/11111111-1111-4111-8111-111111111111/settings"},
+			} {
 				req := httptest.NewRequest(route.method, route.path, strings.NewReader(tc.body))
 				req.Header.Set("Content-Type", "application/json")
 				req.Header.Set("X-Forwarded-User", "alice")

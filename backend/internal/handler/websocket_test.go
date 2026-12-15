@@ -21,7 +21,13 @@ import (
 func TestSendRoomContinuesAfterClientError(t *testing.T) {
 	hub := NewWebSocketHub()
 	id := model.RoomID(uuid.New())
-	bad := &webSocketClient{hub: hub, roomID: id, mode: openapi.WebSocketMode("invalid"), ctx: context.Background(), send: make(chan []byte, 64)}
+	bad := &webSocketClient{
+		hub:    hub,
+		roomID: id,
+		mode:   openapi.WebSocketMode("invalid"),
+		ctx:    context.Background(),
+		send:   make(chan []byte, 64),
+	}
 	good := &webSocketClient{hub: hub, roomID: id, mode: openapi.Display, ctx: context.Background(), send: make(chan []byte, 64)}
 	hub.register(bad)
 	hub.register(good)
@@ -67,7 +73,14 @@ func TestSlowClientReceivesCloseStatus(t *testing.T) {
 	defer serverConn.CloseNow()
 	hub := NewWebSocketHub()
 	id := model.RoomID(uuid.New())
-	slow := &webSocketClient{hub: hub, roomID: id, mode: openapi.Display, ctx: serverConn.CloseRead(ctx), conn: serverConn, send: make(chan []byte, 1)}
+	slow := &webSocketClient{
+		hub:    hub,
+		roomID: id,
+		mode:   openapi.Display,
+		ctx:    serverConn.CloseRead(ctx),
+		conn:   serverConn,
+		send:   make(chan []byte, 1),
+	}
 	slow.send <- []byte("full")
 	good := &webSocketClient{hub: hub, roomID: id, mode: openapi.Display, ctx: ctx, send: make(chan []byte, 64)}
 	hub.register(slow)
@@ -130,7 +143,13 @@ func TestInitializedEventIncludesFullActivityLogAndDisplayCounts(t *testing.T) {
 			!strings.Contains(text, createdAt.Add(time.Minute).Format(time.RFC3339)) {
 			t.Fatalf("initialized payload is missing full activity history: %s", text)
 		}
-		for _, obsolete := range []string{`"bingoSummaries"`, `"reachSummaries"`, `"participantCount"`, `"bingoParticipantCount"`, `"reachParticipantCount"`} {
+		for _, obsolete := range []string{
+			`"bingoSummaries"`,
+			`"reachSummaries"`,
+			`"participantCount"`,
+			`"bingoParticipantCount"`,
+			`"reachParticipantCount"`,
+		} {
 			if strings.Contains(text, obsolete) {
 				t.Fatalf("initialized payload contains obsolete field %s: %s", obsolete, text)
 			}

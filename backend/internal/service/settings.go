@@ -15,7 +15,12 @@ type RoomSettingsUpdate struct {
 	Admins      *[]model.UserID
 }
 
-func (s *SettingsService) PutSettings(ctx context.Context, roomID model.RoomID, user model.UserID, input RoomSettingsUpdate) (model.RoomSettings, error) {
+func (s *SettingsService) PutSettings(
+	ctx context.Context,
+	roomID model.RoomID,
+	user model.UserID,
+	input RoomSettingsUpdate,
+) (model.RoomSettings, error) {
 	var result model.RoomSettings
 	err := s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
 		room, err := getRoomForUpdate(ctx, store, roomID)

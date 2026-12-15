@@ -40,7 +40,9 @@ func TestRoomReadScope(t *testing.T) {
 	clear(reads)
 	snapshot, err := s.GetParticipantSnapshot(ctx, id, "alice")
 	mustSucceed(t, err)
-	if len(snapshot.Cards) != 1 || snapshot.Cards[0].OwnerUserID != "alice" || reads["room_cards"] != 1 || reads["room_card_cells"] != model.CardCellCount || reads["room_participants"] != 1 {
+	if len(snapshot.Cards) != 1 ||
+		snapshot.Cards[0].OwnerUserID != "alice" || reads["room_cards"] != 1 ||
+		reads["room_card_cells"] != model.CardCellCount || reads["room_participants"] != 1 {
 		t.Fatalf("参加者の取得範囲が不正: %v", reads)
 	}
 	forbid("room_messages")

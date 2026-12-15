@@ -54,7 +54,8 @@ func (h *HTTPHandler) FinishPick(ctx context.Context, req openapi.FinishPickRequ
 		if errors.Is(err, model.ErrRoomForbidden) {
 			return openapi.FinishPick403JSONResponse{AdminRequiredJSONResponse: adminRequiredResponse}, nil
 		}
-		if errors.Is(err, model.ErrRoomPickNotFinishable) || errors.Is(err, model.ErrNoDrawableBalls) || errors.Is(err, model.ErrBallAlreadyPicked) {
+		if errors.Is(err, model.ErrRoomPickNotFinishable) ||
+			errors.Is(err, model.ErrNoDrawableBalls) || errors.Is(err, model.ErrBallAlreadyPicked) {
 			return openapi.FinishPick409JSONResponse{Message: "pick is not finishable"}, nil
 		}
 

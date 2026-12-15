@@ -73,7 +73,11 @@ func loadCardsWithCells(ctx context.Context, db *gorm.DB, rows []dbmodel.RoomCar
 	for i, row := range rows {
 		cardIDs = append(cardIDs, row.CardID)
 		cardIndex[row.CardID] = i
-		cards[i] = model.Card{CardID: model.CardID(row.CardID), CardNumber: model.CardNumber(row.CardNumber), OwnerUserID: model.UserID(row.OwnerUserID)}
+		cards[i] = model.Card{
+			CardID:      model.CardID(row.CardID),
+			CardNumber:  model.CardNumber(row.CardNumber),
+			OwnerUserID: model.UserID(row.OwnerUserID),
+		}
 	}
 
 	cells, err := gorm.G[dbmodel.RoomCardCell](db).Where("card_id IN ?", cardIDs).Find(ctx)
@@ -83,7 +87,12 @@ func loadCardsWithCells(ctx context.Context, db *gorm.DB, rows []dbmodel.RoomCar
 	cellCounts := make([]int, len(cards))
 	for _, row := range cells {
 		if row.CellIndex >= model.CardCellCount {
-			return nil, fmt.Errorf("%w: card %s has out-of-range cell index %d", repository.ErrInvalidRoomAggregate, row.CardID, row.CellIndex)
+			return nil, fmt.Errorf(
+				"%w: card %s has out-of-range cell index %d",
+				repository.ErrInvalidRoomAggregate,
+				row.CardID,
+				row.CellIndex,
+			)
 		}
 		index, ok := cardIndex[row.CardID]
 		if !ok {

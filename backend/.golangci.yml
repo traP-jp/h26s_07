@@ -1,0 +1,17 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - govet
+    - lll
+  settings:
+    lll:
+      line-length: 140
+      tab-width: 4
+  exclusions:
+    generated: lax
+    rules:
+      - linters:
+          - lll
+        source: '`gorm:'

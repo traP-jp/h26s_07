@@ -66,7 +66,10 @@ func registerRoutes(e *echo.Echo, cfg config.Config, db *gorm.DB, validate echo.
 
 	webSocketHub := handler.NewWebSocketHub()
 	eventSender := handler.NewWebSocketEventSender(webSocketHub)
-	roomService := service.NewServices(gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r }), eventSender)
+	roomService := service.NewServices(
+		gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r }),
+		eventSender,
+	)
 
 	openapi.RegisterHandlers(api, openapi.NewStrictHandler(handler.NewHTTPHandler(roomService), nil))
 	roomWebSocketHandler := handler.NewRoomWebSocketHandler(roomService, webSocketHub, cfg.CORSAllowOrigins)

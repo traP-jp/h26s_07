@@ -103,7 +103,8 @@ func TestListRoomsSummarizesEachRoom(t *testing.T) {
 		t.Fatalf("unexpected second room results: %+v", rooms[0])
 	}
 	bingos := rooms[1].BingoSummaries
-	if len(bingos) != 1 || bingos[0].UserID != "alice" || !slices.Equal(bingos[0].BingoOrders, []model.BingoOrder{1, 2}) || !bingos[0].CreatedAt.Equal(now) {
+	if len(bingos) != 1 ||
+		bingos[0].UserID != "alice" || !slices.Equal(bingos[0].BingoOrders, []model.BingoOrder{1, 2}) || !bingos[0].CreatedAt.Equal(now) {
 		t.Fatalf("unexpected first room bingos: %+v", bingos)
 	}
 	if reaches := rooms[1].ReachSummaries; len(reaches) != 1 || reaches[0].UserID != "bob" {
@@ -176,8 +177,16 @@ func TestConcurrentMessagesAndPicks(t *testing.T) {
 	}
 	room, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
-	if len(room.Messages) != 300 || len(room.PickedBalls) != 30 || room.PickState != model.RoomPickStateIdle || len(room.Cards) != 1 || len(room.Participants) != 1 {
-		t.Fatalf("lost data: messages=%d picks=%d cards=%d participants=%d state=%s", len(room.Messages), len(room.PickedBalls), len(room.Cards), len(room.Participants), room.PickState)
+	if len(room.Messages) != 300 ||
+		len(room.PickedBalls) != 30 || room.PickState != model.RoomPickStateIdle || len(room.Cards) != 1 || len(room.Participants) != 1 {
+		t.Fatalf(
+			"lost data: messages=%d picks=%d cards=%d participants=%d state=%s",
+			len(room.Messages),
+			len(room.PickedBalls),
+			len(room.Cards),
+			len(room.Participants),
+			room.PickState,
+		)
 	}
 	seen := map[string]bool{}
 	for _, message := range room.Messages {
@@ -230,7 +239,12 @@ func TestRetrySafeControlsAndEventOrder(t *testing.T) {
 	if _, ok := events.events[1].(event.ParticipantPickStarted); !ok {
 		t.Fatal("missing participant start")
 	}
-	for _, control := range []func(context.Context, model.RoomID, model.UserID) error{s.StartGame, s.FinishGame, s.StartPick, s.CancelPick} {
+	for _, control := range []func(context.Context, model.RoomID, model.UserID) error{
+		s.StartGame,
+		s.FinishGame,
+		s.StartPick,
+		s.CancelPick,
+	} {
 		if err := control(ctx, id, "alice"); !errors.Is(err, model.ErrRoomForbidden) {
 			t.Fatalf("permission error: %v", err)
 		}
@@ -420,7 +434,11 @@ func TestStartPickExhaustionPersists(t *testing.T) {
 	room, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	if len(room.BingoRecords) != model.BingoLineCount || len(room.ReachRecords) != 1 {
-		t.Fatalf("expected all bingo lines and one initial reach, got %d bingo records and %d reach records", len(room.BingoRecords), len(room.ReachRecords))
+		t.Fatalf(
+			"expected all bingo lines and one initial reach, got %d bingo records and %d reach records",
+			len(room.BingoRecords),
+			len(room.ReachRecords),
+		)
 	}
 	for _, cell := range room.Cards[0].Cells {
 		if cell.CellState != model.CardCellStateBingo {

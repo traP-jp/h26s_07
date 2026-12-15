@@ -65,7 +65,10 @@ func convertRoomSettingsToOpenAPI(settings model.RoomSettings) openapi.GameSetti
 	}
 }
 
-func (h *HTTPHandler) UpdateGameSettings(ctx context.Context, req openapi.UpdateGameSettingsRequestObject) (openapi.UpdateGameSettingsResponseObject, error) {
+func (h *HTTPHandler) UpdateGameSettings(
+	ctx context.Context,
+	req openapi.UpdateGameSettingsRequestObject,
+) (openapi.UpdateGameSettingsResponseObject, error) {
 	userID := authmiddleware.UserID(ctx)
 	settings, err := h.roomService.PutSettings(ctx, model.RoomID(req.RoomID), userID, convertRoomSettingsUpdateToService(req.Body.Settings))
 	if err != nil {
@@ -74,7 +77,9 @@ func (h *HTTPHandler) UpdateGameSettings(ctx context.Context, req openapi.Update
 		} else if errors.Is(err, model.ErrRoomForbidden) {
 			return openapi.UpdateGameSettings403JSONResponse{AdminRequiredJSONResponse: adminRequiredResponse}, nil
 		} else if errors.Is(err, model.ErrRoomSettingsInvalid) {
-			return openapi.UpdateGameSettings400JSONResponse{BadRequestJSONResponse: openapi.BadRequestJSONResponse{Message: "invalid room settings"}}, nil
+			return openapi.UpdateGameSettings400JSONResponse{
+				BadRequestJSONResponse: openapi.BadRequestJSONResponse{Message: "invalid room settings"},
+			}, nil
 		} else if errors.Is(err, model.ErrRoomNotConfigurable) {
 			return openapi.UpdateGameSettings409JSONResponse{Message: "room is not configurable"}, nil
 		}
