@@ -3,9 +3,9 @@ package service
 import "github.com/traP-jp/h26_07/backend/internal/repository"
 
 type RoomStore interface {
-	repository.RoomCreator
+	repository.RoomRepository
 	repository.UserRepository
-	repository.AdminCreator
+	repository.AdminRepository
 }
 
 type RoomService struct {
@@ -13,16 +13,14 @@ type RoomService struct {
 }
 
 type MessageStore interface {
-	repository.RoomStateReader
-	repository.MembershipReader
+	repository.RoomRepository
 	repository.MessageRepository
-	repository.RoomReader
 }
 
 type MessageService struct{ command[MessageStore] }
 
 type ParticipantStore interface {
-	repository.RoomStateReader
+	repository.RoomRepository
 	repository.UserRepository
 	repository.ParticipantRepository
 }
@@ -30,23 +28,19 @@ type ParticipantStore interface {
 type ParticipantService struct{ command[ParticipantStore] }
 
 type GameStore interface {
-	repository.RoomLocker
-	repository.AdminReader
-	repository.ParticipantReader
-	repository.RoomStateWriter
-	repository.CardReader
-	repository.CardCreator
-	repository.BingoRecordReader
+	repository.RoomRepository
+	repository.AdminRepository
+	repository.ParticipantRepository
+	repository.CardRepository
+	repository.BingoRecordRepository
 }
 
 type GameService struct{ command[GameStore] }
 
 type PickStore interface {
-	repository.RoomLocker
-	repository.AdminReader
-	repository.PickStateWriter
-	repository.CardReader
-	repository.CellWriter
+	repository.RoomRepository
+	repository.AdminRepository
+	repository.CardRepository
 	repository.PickedBallRepository
 	repository.BingoRecordRepository
 	repository.ReachRecordRepository
@@ -55,32 +49,28 @@ type PickStore interface {
 type PickService struct{ command[PickStore] }
 
 type SettingsStore interface {
-	repository.RoomLocker
+	repository.RoomRepository
 	repository.AdminRepository
 	repository.UserRepository
-	repository.RoomSettingsWriter
 }
 
 type SettingsService struct{ command[SettingsStore] }
 
 type QRCodeStore interface {
-	repository.RoomLocker
-	repository.AdminReader
-	repository.QRCodeWriter
+	repository.RoomRepository
+	repository.AdminRepository
 }
 
 type QRCodeService struct{ command[QRCodeStore] }
 
 type QueryStore interface {
-	repository.RoomReader
-	repository.RoomLister
-	repository.MembershipReader
-	repository.ParticipantReader
-	repository.AdminReader
-	repository.OwnerCardReader
-	repository.PickedBallReader
-	repository.BingoRecordReader
-	repository.ReachRecordReader
+	repository.RoomRepository
+	repository.ParticipantRepository
+	repository.AdminRepository
+	repository.CardRepository
+	repository.PickedBallRepository
+	repository.BingoRecordRepository
+	repository.ReachRecordRepository
 }
 
 type QueryService struct {

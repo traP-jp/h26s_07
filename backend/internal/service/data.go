@@ -8,12 +8,12 @@ import (
 )
 
 type adminStore interface {
-	repository.AdminCreator
+	repository.AdminRepository
 	repository.UserRepository
 }
 type lockedRoomReader interface {
-	repository.RoomLocker
-	repository.AdminReader
+	repository.RoomRepository
+	repository.AdminRepository
 }
 
 func getRoomForUpdate(ctx context.Context, s lockedRoomReader, roomID model.RoomID) (*model.Room, error) {
