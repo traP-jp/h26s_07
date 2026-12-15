@@ -1,5 +1,7 @@
 package model
 
+type BallNumber uint8
+
 const (
 	MinBallNumber BallNumber = 1
 	MaxBallNumber BallNumber = 75
@@ -7,14 +9,6 @@ const (
 
 func (number BallNumber) Valid() bool {
 	return number >= MinBallNumber && number <= MaxBallNumber
-}
-
-func AllBallNumbers() []BallNumber {
-	numbers := make([]BallNumber, 0, MaxBallNumber)
-	for number := MinBallNumber; number <= MaxBallNumber; number++ {
-		numbers = append(numbers, number)
-	}
-	return numbers
 }
 
 func DrawableNumbers(pickedBalls []BallNumber) []BallNumber {

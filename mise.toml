@@ -1,6 +1,6 @@
 [tools]
 node = "24.17.0"
-go = "1.26.4"
+go = "1.27.5"
 
 [tasks.init]
 description = "開発環境を初期化"

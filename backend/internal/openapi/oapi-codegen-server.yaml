@@ -1,0 +1,10 @@
+package: openapi
+generate:
+  echo5-server: true
+  strict-server: true
+  embedded-spec: true
+output: internal/openapi/server.gen.go
+output-options:
+  name-normalizer: ToCamelCaseWithInitialisms
+  exclude-tags:
+    - websocket

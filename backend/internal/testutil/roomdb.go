@@ -14,7 +14,10 @@ import (
 func NewRoomDB(t testing.TB) *gorm.DB {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared&_busy_timeout=10000"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	db, err := gorm.Open(
+		sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared&_busy_timeout=10000"),
+		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)},
+	)
 	if err != nil {
 		t.Fatalf("failed to open sqlite database: %v", err)
 	}
@@ -28,7 +31,7 @@ func NewRoomDB(t testing.TB) *gorm.DB {
 	statements := []string{
 		`CREATE TABLE rooms (
 			room_id TEXT PRIMARY KEY,
-			room_code TEXT NOT NULL,
+			room_code TEXT NOT NULL UNIQUE,
 			state TEXT NOT NULL,
 			pick_state TEXT NOT NULL,
 			qr_code_visible BOOLEAN NOT NULL,
@@ -48,7 +51,7 @@ func NewRoomDB(t testing.TB) *gorm.DB {
 		`CREATE TABLE room_admins (
 			room_id TEXT NOT NULL,
 			user_id TEXT NOT NULL,
-			added_at DATETIME NOT NULL,
+			created_at DATETIME NOT NULL,
 			PRIMARY KEY (room_id, user_id)
 		)`,
 		`CREATE TABLE room_participants (

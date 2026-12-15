@@ -1,5 +1,6 @@
 [tools]
-go = "1.26.4"
+go = "1.27.5"
+golangci-lint = "2.16.0"
 
 [tasks.init]
 description = "バックエンドの依存関係を取得"
@@ -9,8 +10,11 @@ run = [
 ]
 
 [tasks."gen:api"]
-description = "OpenAPI spec からバックエンド用の Go 型を生成"
-run = "go tool oapi-codegen -config oapi-codegen.yaml ../openapi.yaml"
+description = "OpenAPI spec から Go のモデルと strict サーバーを生成"
+run = [
+  "go tool oapi-codegen -config internal/openapi/oapi-codegen.yaml ../openapi.yaml",
+  "go tool oapi-codegen -config internal/openapi/oapi-codegen-server.yaml ../openapi.yaml",
+]
 
 [tasks.dev]
 description = "デバッグ用 MariaDB に接続してバックエンドを起動"
@@ -22,7 +26,7 @@ run = "gofmt -w ."
 
 [tasks.lint]
 description = "lint を実行"
-run = "go vet ./..."
+run = "golangci-lint run"
 
 [tasks."db:migrate"]
 description = "GORM AutoMigrate をデバッグ用 MariaDB に適用"

@@ -1,33 +1,29 @@
 package middleware
 
 import (
+	"context"
 	"strings"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/traP-jp/h26_07/backend/internal/model"
 )
 
-const userContextKey = "authenticatedUser"
-
-type AuthenticatedUser struct {
-	Name string
-}
+type userContextKey struct{}
 
 func ForwardedUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		userID := strings.TrimSpace(c.Request().Header.Get("X-Forwarded-User"))
+		req := c.Request()
+		userID := strings.TrimSpace(req.Header.Get("X-Forwarded-User"))
 		if userID == "" {
-			userID = "traP"
+			return echo.ErrUnauthorized
 		}
-
-		c.Set(userContextKey, AuthenticatedUser{
-			Name: userID,
-		})
-
+		c.SetRequest(req.WithContext(context.WithValue(req.Context(), userContextKey{}, model.UserID(userID))))
 		return next(c)
 	}
 }
 
-func GetAuthenticatedUser(c *echo.Context) (AuthenticatedUser, bool) {
-	user, ok := c.Get(userContextKey).(AuthenticatedUser)
-	return user, ok
+func UserID(ctx context.Context) model.UserID {
+	userID, _ := ctx.Value(userContextKey{}).(model.UserID)
+	return userID
 }
