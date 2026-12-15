@@ -10,7 +10,7 @@ import (
 	"github.com/traP-jp/h26_07/backend/internal/testutil"
 )
 
-func TestCreateRoomEnforcesActiveRoomCodeUniqueness(t *testing.T) {
+func TestCreateRoomEnforcesRoomCodeUniqueness(t *testing.T) {
 	ctx := context.Background()
 	repo := NewRepository(testutil.NewRoomDB(t))
 	first := model.NewRoom(mustRoomID("11111111-1111-1111-1111-111111111111"), "123456", model.RoomSettings{Name: "first"})
@@ -19,12 +19,12 @@ func TestCreateRoomEnforcesActiveRoomCodeUniqueness(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := repo.CreateRoom(ctx, second); !errors.Is(err, repository.ErrRoomCodeConflict) {
-		t.Fatalf("expected active room code conflict, got %v", err)
+		t.Fatalf("expected room code conflict, got %v", err)
 	}
 	if err := repo.UpdateRoomState(ctx, first.RoomID, model.RoomStateFinished, model.RoomPickStateIdle); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.CreateRoom(ctx, second); err != nil {
-		t.Fatalf("finished room should release its code: %v", err)
+	if err := repo.CreateRoom(ctx, second); !errors.Is(err, repository.ErrRoomCodeConflict) {
+		t.Fatalf("finished room should retain its code: %v", err)
 	}
 }

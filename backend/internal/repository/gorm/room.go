@@ -30,7 +30,7 @@ func (r *Repository) CreateRoom(ctx context.Context, room *model.Room) error {
 		SettingsDescription: room.Settings.Description,
 	}
 	if err := gorm.G[dbmodel.Room](r.db).Create(ctx, &row); err != nil {
-		if isActiveRoomCodeConflict(err) {
+		if isRoomCodeConflict(err) {
 			return repository.ErrRoomCodeConflict
 		}
 		return err
@@ -39,12 +39,12 @@ func (r *Repository) CreateRoom(ctx context.Context, room *model.Room) error {
 	return nil
 }
 
-func isActiveRoomCodeConflict(err error) bool {
+func isRoomCodeConflict(err error) bool {
 	var mysqlErr *driverMySQL.MySQLError
-	if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 && strings.Contains(mysqlErr.Message, "idx_rooms_active_room_code") {
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 && strings.Contains(mysqlErr.Message, "uq_rooms_room_code") {
 		return true
 	}
-	return strings.Contains(err.Error(), "UNIQUE constraint failed: rooms.active_room_code")
+	return strings.Contains(err.Error(), "UNIQUE constraint failed: rooms.room_code")
 }
 
 func (r *Repository) GetRoom(ctx context.Context, roomID model.RoomID) (*model.Room, error) {

@@ -287,7 +287,7 @@ func TestBroadcastFailureAfterCommit(t *testing.T) {
 	}
 }
 
-func TestCreateRetriesActiveCodeCollision(t *testing.T) {
+func TestCreateRetriesRoomCodeCollision(t *testing.T) {
 	s, _, _, _ := testService(t)
 	tx := s.RoomService.tx
 	attempts := 0
@@ -399,7 +399,7 @@ func TestTransactionFailureDoesNotBroadcast(t *testing.T) {
 		t.Fatal("failed mutation persisted")
 	}
 }
-func TestActiveCodeExcludesFinishedRooms(t *testing.T) {
+func TestRoomCodeRemainsReservedAfterFinish(t *testing.T) {
 	s, repo, _, id := testService(t)
 	ctx := context.Background()
 	room, err := s.readAllForTest(ctx, id)
@@ -413,7 +413,9 @@ func TestActiveCodeExcludesFinishedRooms(t *testing.T) {
 		t.Fatalf("ゲーム中のコード重複: %v", err)
 	}
 	mustSucceed(t, s.FinishGame(ctx, id, "admin"))
-	mustSucceed(t, repo.CreateRoom(ctx, other))
+	if err := repo.CreateRoom(ctx, other); !errors.Is(err, repository.ErrRoomCodeConflict) {
+		t.Fatalf("終了後のコード重複: %v", err)
+	}
 }
 
 func TestStartPickExhaustionPersists(t *testing.T) {

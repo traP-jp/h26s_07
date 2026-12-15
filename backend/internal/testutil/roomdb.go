@@ -28,8 +28,7 @@ func NewRoomDB(t testing.TB) *gorm.DB {
 	statements := []string{
 		`CREATE TABLE rooms (
 			room_id TEXT PRIMARY KEY,
-			room_code TEXT NOT NULL,
-			active_room_code TEXT GENERATED ALWAYS AS (CASE WHEN state <> 'finished' THEN RTRIM(room_code) ELSE NULL END) STORED UNIQUE,
+			room_code TEXT NOT NULL UNIQUE,
 			state TEXT NOT NULL,
 			pick_state TEXT NOT NULL,
 			qr_code_visible BOOLEAN NOT NULL,

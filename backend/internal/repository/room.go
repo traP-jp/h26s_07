@@ -8,7 +8,7 @@ import (
 )
 
 var ErrInvalidRoomAggregate = errors.New("invalid room aggregate")
-var ErrRoomCodeConflict = errors.New("active room code already exists")
+var ErrRoomCodeConflict = errors.New("room code already exists")
 
 type RoomCreator interface {
 	CreateRoom(ctx context.Context, room *model.Room) error
