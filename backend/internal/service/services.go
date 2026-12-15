@@ -2,90 +2,24 @@ package service
 
 import "github.com/traP-jp/h26_07/backend/internal/repository"
 
-type RoomStore interface {
-	repository.RoomRepository
-	repository.UserRepository
-	repository.AdminRepository
-}
-
 type RoomService struct {
-	tx repository.Transaction[RoomStore]
+	tx repository.Transaction[repository.Repository]
 }
 
-type MessageStore interface {
-	repository.RoomRepository
-	repository.MessageRepository
-}
+type MessageService struct{ command }
 
-type MessageService struct{ command[MessageStore] }
+type ParticipantService struct{ command }
 
-type ParticipantStore interface {
-	repository.RoomRepository
-	repository.UserRepository
-	repository.ParticipantRepository
-}
+type GameService struct{ command }
 
-type ParticipantService struct{ command[ParticipantStore] }
+type PickService struct{ command }
 
-type GameStore interface {
-	repository.RoomRepository
-	repository.AdminRepository
-	repository.ParticipantRepository
-	repository.CardRepository
-	repository.BingoRecordRepository
-}
+type SettingsService struct{ command }
 
-type GameService struct{ command[GameStore] }
-
-type PickStore interface {
-	repository.RoomRepository
-	repository.AdminRepository
-	repository.CardRepository
-	repository.PickedBallRepository
-	repository.BingoRecordRepository
-	repository.ReachRecordRepository
-}
-
-type PickService struct{ command[PickStore] }
-
-type SettingsStore interface {
-	repository.RoomRepository
-	repository.AdminRepository
-	repository.UserRepository
-}
-
-type SettingsService struct{ command[SettingsStore] }
-
-type QRCodeStore interface {
-	repository.RoomRepository
-	repository.AdminRepository
-}
-
-type QRCodeService struct{ command[QRCodeStore] }
-
-type QueryStore interface {
-	repository.RoomRepository
-	repository.ParticipantRepository
-	repository.AdminRepository
-	repository.CardRepository
-	repository.PickedBallRepository
-	repository.BingoRecordRepository
-	repository.ReachRecordRepository
-}
+type QRCodeService struct{ command }
 
 type QueryService struct {
-	tx repository.Transaction[QueryStore]
-}
-
-type Transactions struct {
-	Room        repository.Transaction[RoomStore]
-	Message     repository.Transaction[MessageStore]
-	Participant repository.Transaction[ParticipantStore]
-	Game        repository.Transaction[GameStore]
-	Pick        repository.Transaction[PickStore]
-	Settings    repository.Transaction[SettingsStore]
-	QRCode      repository.Transaction[QRCodeStore]
-	Query       repository.Transaction[QueryStore]
+	tx repository.Transaction[repository.Repository]
 }
 
 type Services struct {
@@ -100,17 +34,17 @@ type Services struct {
 	*subscriptions
 }
 
-func NewServices(tx Transactions, sender RoomEventSender) *Services {
+func NewServices(tx repository.Transaction[repository.Repository], sender RoomEventSender) *Services {
 	gate := &subscriptions{sender: sender}
 	return &Services{
 		subscriptions:      gate,
-		RoomService:        RoomService{tx.Room},
-		MessageService:     MessageService{command[MessageStore]{tx.Message, gate}},
-		ParticipantService: ParticipantService{command[ParticipantStore]{tx.Participant, gate}},
-		GameService:        GameService{command[GameStore]{tx.Game, gate}},
-		PickService:        PickService{command[PickStore]{tx.Pick, gate}},
-		SettingsService:    SettingsService{command[SettingsStore]{tx.Settings, gate}},
-		QRCodeService:      QRCodeService{command[QRCodeStore]{tx.QRCode, gate}},
-		QueryService:       QueryService{tx.Query},
+		RoomService:        RoomService{tx},
+		MessageService:     MessageService{command{tx, gate}},
+		ParticipantService: ParticipantService{command{tx, gate}},
+		GameService:        GameService{command{tx, gate}},
+		PickService:        PickService{command{tx, gate}},
+		SettingsService:    SettingsService{command{tx, gate}},
+		QRCodeService:      QRCodeService{command{tx, gate}},
+		QueryService:       QueryService{tx},
 	}
 }

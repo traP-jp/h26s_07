@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/traP-jp/h26_07/backend/internal/repository"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,7 +13,7 @@ import (
 
 func (s *MessageService) PostMessage(ctx context.Context, roomID model.RoomID, user model.UserID, content string) (*model.Message, error) {
 	var result *model.Message
-	err := s.run(ctx, roomID, concurrent, func(store MessageStore, events *eventQueue) error {
+	err := s.run(ctx, roomID, concurrent, func(store repository.Repository, events *eventQueue) error {
 		state, err := store.GetRoomStateForShare(ctx, roomID)
 		if err != nil {
 			return err
@@ -45,7 +46,7 @@ func (s *MessageService) PostMessage(ctx context.Context, roomID model.RoomID, u
 
 func (s *MessageService) GetMessages(ctx context.Context, roomID model.RoomID, user model.UserID) ([]model.Message, error) {
 	var messages []model.Message
-	err := s.tx(ctx, func(store MessageStore) error {
+	err := s.tx(ctx, func(store repository.Repository) error {
 		member, err := store.IsRoomMember(ctx, roomID, user)
 		if err != nil {
 			return err

@@ -16,7 +16,7 @@ import (
 
 func (s *PickService) StartPick(ctx context.Context, roomID model.RoomID, actor model.UserID) error {
 	var domainErr error
-	err := s.run(ctx, roomID, ordered, func(store PickStore, events *eventQueue) error {
+	err := s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
 		room, err := getRoomForUpdate(ctx, store, roomID)
 		if err != nil {
 			return err
@@ -50,7 +50,7 @@ func (s *PickService) StartPick(ctx context.Context, roomID model.RoomID, actor 
 }
 
 func (s *PickService) CancelPick(ctx context.Context, roomID model.RoomID, actor model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store PickStore, events *eventQueue) error {
+	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
 		room, err := getRoomForUpdate(ctx, store, roomID)
 		if err != nil {
 			return err
@@ -78,7 +78,7 @@ func (s *PickService) CancelPick(ctx context.Context, roomID model.RoomID, actor
 }
 
 func (s *PickService) FinishPick(ctx context.Context, roomID model.RoomID, actor model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store PickStore, events *eventQueue) error {
+	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
 		room, err := getRoomForUpdate(ctx, store, roomID)
 		if err != nil {
 			return err
@@ -119,7 +119,7 @@ func (s *PickService) FinishPick(ctx context.Context, roomID model.RoomID, actor
 	})
 }
 
-func persistPickResult(ctx context.Context, s PickStore, result model.PickFinishedResult, pickedAt time.Time) error {
+func persistPickResult(ctx context.Context, s repository.Repository, result model.PickFinishedResult, pickedAt time.Time) error {
 	room := result.Room
 	if err := s.UpdateRoomPickState(ctx, room.RoomID, room.PickState); err != nil {
 		return err

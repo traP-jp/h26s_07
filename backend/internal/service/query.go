@@ -2,13 +2,14 @@ package service
 
 import (
 	"context"
+	"github.com/traP-jp/h26_07/backend/internal/repository"
 
 	"github.com/traP-jp/h26_07/backend/internal/model"
 )
 
 func (s *QueryService) ListRooms(ctx context.Context) ([]model.RoomSummary, error) {
 	var rooms []*model.Room
-	err := s.tx(ctx, func(store QueryStore) error {
+	err := s.tx(ctx, func(store repository.Repository) error {
 		var err error
 		rooms, err = store.GetRooms(ctx)
 		return err
@@ -26,7 +27,7 @@ func (s *QueryService) ListRooms(ctx context.Context) ([]model.RoomSummary, erro
 // 複数の SELECT で構成する初期状態は同じトランザクションで読み取る。
 func (s *QueryService) GetRoomDetail(ctx context.Context, id model.RoomID, user model.UserID) (model.RoomSummary, error) {
 	var detail model.RoomSummary
-	err := s.tx(ctx, func(store QueryStore) error {
+	err := s.tx(ctx, func(store repository.Repository) error {
 		room, err := store.GetRoom(ctx, id)
 		if err != nil {
 			return err
@@ -53,7 +54,7 @@ func (s *QueryService) GetRoomDetail(ctx context.Context, id model.RoomID, user 
 
 func (s *QueryService) GetParticipantSnapshot(ctx context.Context, id model.RoomID, user model.UserID) (*model.Room, error) {
 	var snapshot *model.Room
-	err := s.tx(ctx, func(store QueryStore) error {
+	err := s.tx(ctx, func(store repository.Repository) error {
 		room, err := store.GetRoom(ctx, id)
 		if err != nil {
 			return err
@@ -85,7 +86,7 @@ func (s *QueryService) GetParticipantSnapshot(ctx context.Context, id model.Room
 
 func (s *QueryService) GetDisplaySnapshot(ctx context.Context, id model.RoomID) (*model.Room, error) {
 	var snapshot *model.Room
-	err := s.tx(ctx, func(store QueryStore) error {
+	err := s.tx(ctx, func(store repository.Repository) error {
 		room, err := store.GetRoom(ctx, id)
 		if err != nil {
 			return err
@@ -103,7 +104,7 @@ func (s *QueryService) GetDisplaySnapshot(ctx context.Context, id model.RoomID) 
 	return snapshot, err
 }
 
-func loadSnapshot(ctx context.Context, store QueryStore, room *model.Room) error {
+func loadSnapshot(ctx context.Context, store repository.Repository, room *model.Room) error {
 	var err error
 	room.PickedBalls, err = store.GetPickedBalls(ctx, room.RoomID)
 	if err != nil {
@@ -112,7 +113,7 @@ func loadSnapshot(ctx context.Context, store QueryStore, room *model.Room) error
 	return loadSettingsAndRecords(ctx, store, room)
 }
 
-func loadSettingsAndRecords(ctx context.Context, store QueryStore, room *model.Room) error {
+func loadSettingsAndRecords(ctx context.Context, store repository.Repository, room *model.Room) error {
 	var err error
 	room.Settings.Admins, err = store.GetAdmins(ctx, room.RoomID)
 	if err != nil {

@@ -31,7 +31,7 @@ func (s *RoomService) CreateRoom(ctx context.Context, settings model.RoomSetting
 			return nil, err
 		}
 		room := model.NewRoom(model.RoomID(uuid), model.RoomCode(generatedCode), settings)
-		err = s.tx(ctx, func(store RoomStore) error {
+		err = s.tx(ctx, func(store repository.Repository) error {
 			if err := store.CreateRoom(ctx, room); err != nil {
 				return err
 			}

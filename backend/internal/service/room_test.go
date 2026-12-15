@@ -58,16 +58,7 @@ func testServiceWithDB(t *testing.T, db *gorm.DB) (*testServices, *gormrepo.Repo
 	pool.SetMaxOpenConns(1)
 	repo := gormrepo.NewRepository(db)
 	events := &testEvents{}
-	service := NewServices(Transactions{
-		Room:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) RoomStore { return r }),
-		Message:     gormrepo.NewTransaction(db, func(r *gormrepo.Repository) MessageStore { return r }),
-		Participant: gormrepo.NewTransaction(db, func(r *gormrepo.Repository) ParticipantStore { return r }),
-		Game:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) GameStore { return r }),
-		Pick:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) PickStore { return r }),
-		Settings:    gormrepo.NewTransaction(db, func(r *gormrepo.Repository) SettingsStore { return r }),
-		QRCode:      gormrepo.NewTransaction(db, func(r *gormrepo.Repository) QRCodeStore { return r }),
-		Query:       gormrepo.NewTransaction(db, func(r *gormrepo.Repository) QueryStore { return r }),
-	}, events)
+	service := NewServices(gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r }), events)
 	room, err := service.CreateRoom(context.Background(), model.RoomSettings{Name: "test"}, "admin")
 	if err != nil {
 		t.Fatal(err)
@@ -291,7 +282,7 @@ func TestCreateRetriesRoomCodeCollision(t *testing.T) {
 	s, _, _, _ := testService(t)
 	tx := s.RoomService.tx
 	attempts := 0
-	s.RoomService.tx = func(ctx context.Context, run func(RoomStore) error) error {
+	s.RoomService.tx = func(ctx context.Context, run func(repository.Repository) error) error {
 		attempts++
 		if attempts == 1 {
 			return repository.ErrRoomCodeConflict
@@ -340,7 +331,7 @@ func TestRoomLockCoversBroadcastAndSnapshotRegistration(t *testing.T) {
 	}
 	committed := make(chan struct{})
 	tx := s.MessageService.tx
-	s.MessageService.tx = func(ctx context.Context, run func(MessageStore) error) error {
+	s.MessageService.tx = func(ctx context.Context, run func(repository.Repository) error) error {
 		err := tx(ctx, run)
 		close(committed)
 		return err
@@ -378,8 +369,8 @@ func TestTransactionFailureDoesNotBroadcast(t *testing.T) {
 	before, err := s.readAllForTest(context.Background(), id)
 	mustSucceed(t, err)
 	tx := s.MessageService.tx
-	s.MessageService.tx = func(ctx context.Context, run func(MessageStore) error) error {
-		return tx(ctx, func(store MessageStore) error {
+	s.MessageService.tx = func(ctx context.Context, run func(repository.Repository) error) error {
+		return tx(ctx, func(store repository.Repository) error {
 			if err := run(store); err != nil {
 				return err
 			}
@@ -483,7 +474,7 @@ func TestMutationRollsBackNoDrawableBalls(t *testing.T) {
 	ctx := context.Background()
 	before, err := repo.GetRoom(ctx, id)
 	mustSucceed(t, err)
-	err = s.QRCodeService.run(ctx, id, ordered, func(repo QRCodeStore, _ *eventQueue) error {
+	err = s.QRCodeService.run(ctx, id, ordered, func(repo repository.Repository, _ *eventQueue) error {
 		if err := repo.UpdateRoomQRCode(ctx, id, !before.QrCodeVisible); err != nil {
 			return err
 		}

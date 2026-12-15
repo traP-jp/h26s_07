@@ -7,16 +7,7 @@ import (
 	"github.com/traP-jp/h26_07/backend/internal/repository"
 )
 
-type adminStore interface {
-	repository.AdminRepository
-	repository.UserRepository
-}
-type lockedRoomReader interface {
-	repository.RoomRepository
-	repository.AdminRepository
-}
-
-func getRoomForUpdate(ctx context.Context, s lockedRoomReader, roomID model.RoomID) (*model.Room, error) {
+func getRoomForUpdate(ctx context.Context, s repository.Repository, roomID model.RoomID) (*model.Room, error) {
 	room, err := s.GetRoomForUpdate(ctx, roomID)
 	if err != nil {
 		return nil, err
@@ -25,7 +16,7 @@ func getRoomForUpdate(ctx context.Context, s lockedRoomReader, roomID model.Room
 	return room, err
 }
 
-func loadRoomGameData(ctx context.Context, s PickStore, room *model.Room) error {
+func loadRoomGameData(ctx context.Context, s repository.Repository, room *model.Room) error {
 	var err error
 	room.Cards, err = s.GetCards(ctx, room.RoomID)
 	if err != nil {

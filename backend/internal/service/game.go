@@ -2,13 +2,14 @@ package service
 
 import (
 	"context"
+	"github.com/traP-jp/h26_07/backend/internal/repository"
 
 	"github.com/traP-jp/h26_07/backend/internal/event"
 	"github.com/traP-jp/h26_07/backend/internal/model"
 )
 
 func (s *GameService) StartGame(ctx context.Context, roomID model.RoomID, user model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store GameStore, events *eventQueue) error {
+	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
 		room, err := getRoomForUpdate(ctx, store, roomID)
 		if err != nil {
 			return err
@@ -54,7 +55,7 @@ func (s *GameService) StartGame(ctx context.Context, roomID model.RoomID, user m
 }
 
 func (s *GameService) FinishGame(ctx context.Context, roomID model.RoomID, user model.UserID) error {
-	return s.run(ctx, roomID, ordered, func(store GameStore, events *eventQueue) error {
+	return s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
 		room, err := getRoomForUpdate(ctx, store, roomID)
 		if err != nil {
 			return err

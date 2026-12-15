@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/traP-jp/h26_07/backend/internal/repository"
 	"log/slog"
 	"net/http"
 
@@ -65,16 +66,7 @@ func registerRoutes(e *echo.Echo, cfg config.Config, db *gorm.DB, validate echo.
 
 	webSocketHub := handler.NewWebSocketHub()
 	eventSender := handler.NewWebSocketEventSender(webSocketHub)
-	roomService := service.NewServices(service.Transactions{
-		Room:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.RoomStore { return r }),
-		Message:     gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.MessageStore { return r }),
-		Participant: gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.ParticipantStore { return r }),
-		Game:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.GameStore { return r }),
-		Pick:        gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.PickStore { return r }),
-		Settings:    gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.SettingsStore { return r }),
-		QRCode:      gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.QRCodeStore { return r }),
-		Query:       gormrepo.NewTransaction(db, func(r *gormrepo.Repository) service.QueryStore { return r }),
-	}, eventSender)
+	roomService := service.NewServices(gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r }), eventSender)
 
 	openapi.RegisterHandlers(api, openapi.NewStrictHandler(handler.NewHTTPHandler(roomService), nil))
 	roomWebSocketHandler := handler.NewRoomWebSocketHandler(roomService, webSocketHub, cfg.CORSAllowOrigins)

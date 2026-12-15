@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/traP-jp/h26_07/backend/internal/repository"
 	"slices"
 
 	"github.com/traP-jp/h26_07/backend/internal/event"
@@ -16,7 +17,7 @@ type RoomSettingsUpdate struct {
 
 func (s *SettingsService) PutSettings(ctx context.Context, roomID model.RoomID, user model.UserID, input RoomSettingsUpdate) (model.RoomSettings, error) {
 	var result model.RoomSettings
-	err := s.run(ctx, roomID, ordered, func(store SettingsStore, events *eventQueue) error {
+	err := s.run(ctx, roomID, ordered, func(store repository.Repository, events *eventQueue) error {
 		room, err := getRoomForUpdate(ctx, store, roomID)
 		if err != nil {
 			return err
@@ -48,14 +49,14 @@ func (s *SettingsService) PutSettings(ctx context.Context, roomID model.RoomID, 
 	return result, err
 }
 
-func createRoomAdmins(ctx context.Context, s adminStore, roomID model.RoomID, admins []model.UserID) error {
+func createRoomAdmins(ctx context.Context, s repository.Repository, roomID model.RoomID, admins []model.UserID) error {
 	if err := s.CreateUsers(ctx, roomID, admins); err != nil {
 		return err
 	}
 	return s.CreateAdmins(ctx, roomID, admins)
 }
 
-func updateRoomAdmins(ctx context.Context, s SettingsStore, room *model.Room, previousAdmins []model.UserID) error {
+func updateRoomAdmins(ctx context.Context, s repository.Repository, room *model.Room, previousAdmins []model.UserID) error {
 	admins := sortedRoomUsers(room.Settings.Admins)
 	var removed, added []model.UserID
 	for _, user := range previousAdmins {

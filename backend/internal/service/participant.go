@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/traP-jp/h26_07/backend/internal/repository"
 	"time"
 
 	"github.com/traP-jp/h26_07/backend/internal/event"
@@ -9,7 +10,7 @@ import (
 )
 
 func (s *ParticipantService) PostParticipants(ctx context.Context, roomID model.RoomID, user model.UserID) error {
-	return s.run(ctx, roomID, concurrent, func(store ParticipantStore, events *eventQueue) error {
+	return s.run(ctx, roomID, concurrent, func(store repository.Repository, events *eventQueue) error {
 		state, err := store.GetRoomStateForShare(ctx, roomID)
 		if err != nil {
 			return err

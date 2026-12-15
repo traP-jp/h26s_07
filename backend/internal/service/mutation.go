@@ -64,8 +64,8 @@ func (g *subscriptions) LockRoom(id model.RoomID) func() {
 	return release
 }
 
-type command[T any] struct {
-	tx   repository.Transaction[T]
+type command struct {
+	tx   repository.Transaction[repository.Repository]
 	gate *subscriptions
 }
 
@@ -75,11 +75,11 @@ type eventQueue struct {
 	pending []func(context.Context) error
 }
 
-func (c command[T]) run(ctx context.Context, id model.RoomID, order ordering, fn func(T, *eventQueue) error) error {
+func (c command) run(ctx context.Context, id model.RoomID, order ordering, fn func(repository.Repository, *eventQueue) error) error {
 	gate, release := c.gate.acquire(id, order)
 	defer release()
 	queue := eventQueue{id: id, sender: c.gate.sender}
-	if err := c.tx(ctx, func(store T) error { return fn(store, &queue) }); err != nil {
+	if err := c.tx(ctx, func(store repository.Repository) error { return fn(store, &queue) }); err != nil {
 		return err
 	}
 	// 同じ変更の通知をひとまとまりでキューに入れる。DB 接続はすでに返却済み。
