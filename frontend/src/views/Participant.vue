@@ -104,20 +104,21 @@ function stopBingoFireworks(dispose = false) {
     <ConnectionBadge />
     <UAlert v-if="errorMessage" :description="errorMessage" color="error" />
     <div class="participant-room__card">
-      <p v-if="roomState === 'finished'" role="status" class="participant-room__finished">
-        ゲームが終了しました
-      </p>
       <div v-if="isGameWaiting" class="participant-room__waiting">
         <p class="participant-room__waiting-title">ゲームはまだ始まっていません</p>
         <p class="participant-room__waiting-text">開始されるまでお待ちください</p>
       </div>
-      <BingoCardPaper
-        v-else
-        class="participant-room__bingo-card"
-        :card="card"
-        :card-changes="latestCardChanges"
-        :placeholder="card === null"
-      />
+      <template v-else>
+        <p role="status" class="participant-room__finished">
+          {{ roomState === 'finished' ? 'ゲームが終了しました' : '' }}
+        </p>
+        <BingoCardPaper
+          class="participant-room__bingo-card"
+          :card="card"
+          :card-changes="latestCardChanges"
+          :placeholder="card === null"
+        />
+      </template>
     </div>
     <ChatContainer
       v-if="roomCode"
@@ -155,6 +156,7 @@ function stopBingoFireworks(dispose = false) {
 }
 
 .participant-room__finished {
+  min-height: 1lh;
   margin-bottom: 3cqh;
   color: #173f75;
   font-size: clamp(18px, 6cqw, 32px);
