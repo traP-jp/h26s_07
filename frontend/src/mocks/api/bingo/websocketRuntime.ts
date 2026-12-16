@@ -11,7 +11,7 @@ import {
   roomByPathParam,
   scriptForRoom,
 } from './fixtures/index'
-import { chatScrollRoom } from './fixtures/rooms'
+import { chatScrollRoom, quickFinishRoom } from './fixtures/rooms'
 import { mockCards } from './fixtures/websocket'
 
 const scheduledDemoChatRoomIds = new Set<string>()
@@ -243,15 +243,24 @@ function scheduleDemoChatMessages(connection: MockSocketConnection): void {
 
 export function startMockRoomWebSocket(connection: MockSocketConnection): void {
   const room = roomByPathParam(connection.roomId)
-  const script = scriptForRoom(room)
-
   const event = initializedEvent(connection)
-  const body = event.body as { activityLog: ActivityLogEntry[] }
+  const body = event.body as { activityLog: ActivityLogEntry[]; card?: Card }
   activityLogIdsByConnection.set(connection, new Set(body.activityLog.map((entry) => entry.id)))
   sendEventToConnection(connection, event)
+
+  if (room.roomId === quickFinishRoom.roomId) {
+    window.setTimeout(() => {
+      sendEventToConnection(connection, {
+        type: 'GameFinished',
+        body: { state: 'finished', pickState: 'idle', card: body.card },
+      })
+    }, 5000)
+    return
+  }
+
   scheduleDemoChatMessages(connection)
 
   if (room.state !== 'waiting' || connection.mode === 'display') {
-    scheduleScript(connection, script.onConnect)
+    scheduleScript(connection, scriptForRoom(room).onConnect)
   }
 }
