@@ -14,45 +14,55 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"github.com/traP-jp/h26_07/backend/internal/dbmodel"
+	"github.com/traP-jp/h26_07/backend/internal/handler"
 	"github.com/traP-jp/h26_07/backend/internal/model"
 	"github.com/traP-jp/h26_07/backend/internal/repository"
+	"github.com/traP-jp/h26_07/backend/internal/repository/gorm"
+	"github.com/traP-jp/h26_07/backend/internal/service"
 	"github.com/traP-jp/h26_07/backend/internal/testutil"
+	"gorm.io/gorm"
 )
+
+func seedDeleteRoom(t *testing.T, db *gorm.DB) (*service.Services, *model.Room) {
+	t.Helper()
+	ctx := t.Context()
+	svc := service.NewServices(gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r }), handler.NewWebSocketHub())
+	room, err := svc.CreateRoom(ctx, model.RoomSettings{Name: "game"}, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := room.RoomID
+	if err := svc.PostParticipants(ctx, id, "player"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.StartGame(ctx, id, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.StartPick(ctx, id, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.FinishPick(ctx, id, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PostMessage(ctx, id, "player", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := svc.GetParticipantSnapshot(ctx, id, "player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc, snapshot
+}
 
 func TestDeleteRoom(t *testing.T) {
 	db := testutil.NewRoomDB(t)
-	repo := repository.NewGormRoomRepository(db)
-	e := New(testConfig(), db)
-	ctx := t.Context()
-	now := time.Now()
-
-	createRoom := func(code model.RoomCode) *model.Room {
-		t.Helper()
-		room := model.NewRoom(model.RoomID(uuid.New()), code, model.RoomSettings{Name: "game", Admins: []model.UserID{"owner"}}, now)
-		if err := room.Join("player", now); err != nil {
-			t.Fatal(err)
-		}
-		card, err := model.MakeRandomCard("player")
-		if err != nil {
-			t.Fatal(err)
-		}
-		room.Cards = []model.Card{card}
-		room.State = model.RoomStatePlaying
-		room.PickedBalls = []model.BallNumber{1, 2}
-		room.ReachRecords = []model.ReachRecord{{RecordID: model.RecordID(uuid.New()), UserID: "player", PickBall: 1, CreatedAt: now}}
-		room.BingoRecords = []model.BingoRecord{{RecordID: model.RecordID(uuid.New()), UserID: "player", PickBall: 2, Order: 1, CreatedAt: now}}
-		room.Messages = []model.Message{{MessageID: model.MessageID(uuid.New()), Author: "player", Content: "hello", CreatedAt: now}}
-		if err := repo.Save(ctx, room); err != nil {
-			t.Fatal(err)
-		}
-		stored, err := repo.FindByID(ctx, room.RoomID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return stored
+	e, err := New(testConfig(), db)
+	if err != nil {
+		t.Fatal(err)
 	}
-	target := createRoom("123456")
-	other := createRoom("654321")
+	ctx := t.Context()
+	svc, target := seedDeleteRoom(t, db)
+	_, other := seedDeleteRoom(t, db)
 	request := func(id, actor string, want int) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodDelete, "/api/rooms/"+id, nil)
@@ -69,7 +79,7 @@ func TestDeleteRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(target.RoomID.String(), "owner", http.StatusInternalServerError)
-	reloaded, err := repo.FindByID(ctx, target.RoomID)
+	reloaded, err := svc.GetParticipantSnapshot(ctx, target.RoomID, "player")
 	if err != nil || !reflect.DeepEqual(reloaded, target) {
 		t.Fatalf("failed delete changed the room: %v", err)
 	}
@@ -78,7 +88,7 @@ func TestDeleteRoom(t *testing.T) {
 	}
 	request(target.RoomID.String(), "owner", http.StatusNoContent)
 	request(target.RoomID.String(), "owner", http.StatusNotFound)
-	for _, row := range dbmodel.Models() {
+	for _, row := range []any{&dbmodel.Room{}, &dbmodel.RoomCardCell{}, &dbmodel.RoomCard{}, &dbmodel.RoomParticipant{}, &dbmodel.RoomAdmin{}, &dbmodel.RoomUser{}, &dbmodel.RoomPickedBall{}, &dbmodel.RoomMessage{}, &dbmodel.RoomReachRecord{}, &dbmodel.RoomBingoRecord{}} {
 		query := db.Model(row)
 		if _, isCell := row.(*dbmodel.RoomCardCell); isCell {
 			query = query.Where("card_id = ?", uuid.UUID(target.Cards[0].CardID).String())
@@ -90,7 +100,7 @@ func TestDeleteRoom(t *testing.T) {
 			t.Fatalf("%T: %d rows remain, error %v", row, remaining, err)
 		}
 	}
-	reloaded, err = repo.FindByID(ctx, other.RoomID)
+	reloaded, err = svc.GetParticipantSnapshot(ctx, other.RoomID, "player")
 	if err != nil || !reflect.DeepEqual(reloaded, other) {
 		t.Fatalf("deleting one room changed another: %v", err)
 	}
@@ -105,19 +115,16 @@ func TestDeleteClosesRoomSockets(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := testutil.NewRoomDB(t)
-	e := New(testConfig(), db)
+	e, err := New(testConfig(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	server := &http.Server{Handler: e}
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	room := model.NewRoom(model.RoomID(uuid.New()), "123456", model.RoomSettings{Name: "game", Admins: []model.UserID{"owner"}}, time.Now())
-	if err := room.Join("player", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := repository.NewGormRoomRepository(db).Save(ctx, room); err != nil {
-		t.Fatal(err)
-	}
+	_, room := seedDeleteRoom(t, db)
 	path := "/api/rooms/" + room.RoomID.String()
 	dial := func(mode string) *websocket.Conn {
 		t.Helper()

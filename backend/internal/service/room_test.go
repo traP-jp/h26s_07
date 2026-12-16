@@ -8,10 +8,15 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"github.com/traP-jp/h26_07/backend/internal/event"
 	"github.com/traP-jp/h26_07/backend/internal/model"
-	"github.com/traP-jp/h26_07/backend/internal/openapi"
 	"github.com/traP-jp/h26_07/backend/internal/repository"
+	"github.com/traP-jp/h26_07/backend/internal/repository/gorm"
 	"github.com/traP-jp/h26_07/backend/internal/testutil"
 )
 
@@ -21,11 +26,9 @@ type testEvents struct {
 	check  func()
 }
 
-func (e *testEvents) CloseDeletedRoom(id model.RoomID) {
-	e.events = append(e.events, id)
-}
+func (e *testEvents) CloseDeletedRoom(id model.RoomID) { e.events = append(e.events, id) }
 
-func (e *testEvents) SendRoom(_ context.Context, _ model.RoomID, event any) error {
+func (e *testEvents) SendRoom(_ context.Context, _ model.RoomID, event event.Event) error {
 	if e.check != nil {
 		e.check()
 	}
@@ -35,16 +38,29 @@ func (e *testEvents) SendRoom(_ context.Context, _ model.RoomID, event any) erro
 	}
 	return nil
 }
-func (e *testEvents) SendParticipant(ctx context.Context, id model.RoomID, _ model.UserID, event any) error {
+func (e *testEvents) SendParticipant(ctx context.Context, id model.RoomID, _ model.UserID, event event.Event) error {
 	return e.SendRoom(ctx, id, event)
 }
 
-func testService(t *testing.T) (*RoomService, *repository.GormRoomRepository, *testEvents, model.RoomID) {
+type testServices struct {
+	*Services
+	repo *gormrepo.Repository
+}
+
+func testService(t *testing.T) (*testServices, *gormrepo.Repository, *testEvents, model.RoomID) {
 	t.Helper()
-	db := testutil.NewRoomDB(t)
-	repo := repository.NewGormRoomRepository(db)
+	return testServiceWithDB(t, testutil.NewRoomDB(t))
+}
+
+func testServiceWithDB(t *testing.T, db *gorm.DB) (*testServices, *gormrepo.Repository, *testEvents, model.RoomID) {
+	t.Helper()
+	// SQLite の共有メモリ DB では書き込みを単一接続で実行する。並行トランザクションは MariaDB で検証する。
+	pool, err := db.DB()
+	mustSucceed(t, err)
+	pool.SetMaxOpenConns(1)
+	repo := gormrepo.NewRepository(db)
 	events := &testEvents{}
-	service := NewRoomService(repository.NewGormTransactionRunner(db), repo, events)
+	service := NewServices(gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r }), events)
 	room, err := service.CreateRoom(context.Background(), model.RoomSettings{Name: "test"}, "admin")
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +69,49 @@ func testService(t *testing.T) (*RoomService, *repository.GormRoomRepository, *t
 		t.Fatal(err)
 	}
 	events.events = nil
-	return service, repo, events, room.RoomID
+	return &testServices{service, repo}, repo, events, room.RoomID
+}
+
+func TestListRoomsSummarizesEachRoom(t *testing.T) {
+	s, repo, _, firstID := testService(t)
+	ctx := context.Background()
+	mustSucceed(t, s.PostParticipants(ctx, firstID, "bob"))
+	mustSucceed(t, s.StartGame(ctx, firstID, "admin"))
+	first, err := s.readAllForTest(ctx, firstID)
+	mustSucceed(t, err)
+	second, err := s.CreateRoom(ctx, model.RoomSettings{Name: "second"}, "admin")
+	mustSucceed(t, err)
+	mustSucceed(t, s.PostParticipants(ctx, second.RoomID, "alice"))
+
+	now := time.Date(2026, 6, 27, 12, 0, 0, 0, time.UTC)
+	mustSucceed(t, repo.CreateBingoRecords(ctx, firstID, first.Cards, []model.BingoRecord{
+		{RecordID: model.RecordID(uuid.New()), UserID: "alice", Line: 0, Order: 1, CreatedAt: now},
+		{RecordID: model.RecordID(uuid.New()), UserID: "alice", Line: 1, Order: 2, CreatedAt: now.Add(time.Minute)},
+	}))
+	mustSucceed(t, repo.CreateReachRecords(ctx, firstID, []model.ReachRecord{
+		{RecordID: model.RecordID(uuid.New()), UserID: "alice", CreatedAt: now},
+		{RecordID: model.RecordID(uuid.New()), UserID: "bob", CreatedAt: now},
+	}))
+	mustSucceed(t, repo.CreateReachRecords(ctx, second.RoomID, []model.ReachRecord{
+		{RecordID: model.RecordID(uuid.New()), UserID: "alice", CreatedAt: now},
+	}))
+
+	rooms, err := s.ListRooms(ctx)
+	mustSucceed(t, err)
+	if len(rooms) != 2 || rooms[0].RoomID != second.RoomID || rooms[1].RoomID != firstID {
+		t.Fatalf("unexpected room order: %+v", rooms)
+	}
+	if len(rooms[0].BingoSummaries) != 0 || len(rooms[0].ReachSummaries) != 1 || rooms[0].ReachSummaries[0].UserID != "alice" {
+		t.Fatalf("unexpected second room results: %+v", rooms[0])
+	}
+	bingos := rooms[1].BingoSummaries
+	if len(bingos) != 1 ||
+		bingos[0].UserID != "alice" || !slices.Equal(bingos[0].BingoOrders, []model.BingoOrder{1, 2}) || !bingos[0].CreatedAt.Equal(now) {
+		t.Fatalf("unexpected first room bingos: %+v", bingos)
+	}
+	if reaches := rooms[1].ReachSummaries; len(reaches) != 1 || reaches[0].UserID != "bob" {
+		t.Fatalf("unexpected first room reaches: %+v", reaches)
+	}
 }
 
 func TestJoinBroadcastsParticipantOnce(t *testing.T) {
@@ -63,8 +121,8 @@ func TestJoinBroadcastsParticipantOnce(t *testing.T) {
 	if len(events.events) != 1 {
 		t.Fatalf("got %d events, want 1", len(events.events))
 	}
-	display, ok := events.events[0].(openapi.DisplayParticipantJoinedEvent)
-	if !ok || display.Body.Participant.UserID != "bob" {
+	display, ok := events.events[0].(event.DisplayParticipantJoined)
+	if !ok || display.UserID != "bob" {
 		t.Fatalf("unexpected display event: %#v", events.events[0])
 	}
 	events.events = nil
@@ -81,10 +139,10 @@ func mustSucceed(t *testing.T, err error) {
 }
 
 func TestConcurrentMessagesAndPicks(t *testing.T) {
-	s, repo, _, id := testService(t)
+	s, _, _, id := testService(t)
 	ctx := context.Background()
 	mustSucceed(t, s.StartGame(ctx, id, "admin"))
-	before, err := repo.FindByID(ctx, id)
+	before, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	var wg sync.WaitGroup
 	errs := make(chan error, 301)
@@ -119,10 +177,18 @@ func TestConcurrentMessagesAndPicks(t *testing.T) {
 	for err := range errs {
 		t.Error(err)
 	}
-	room, err := repo.FindByID(ctx, id)
+	room, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
-	if len(room.Messages) != 300 || len(room.PickedBalls) != 30 || room.PickState != model.RoomPickStateIdle || len(room.Cards) != 1 || len(room.Participants) != 1 {
-		t.Fatalf("lost data: messages=%d picks=%d cards=%d participants=%d state=%s", len(room.Messages), len(room.PickedBalls), len(room.Cards), len(room.Participants), room.PickState)
+	if len(room.Messages) != 300 ||
+		len(room.PickedBalls) != 30 || room.PickState != model.RoomPickStateIdle || len(room.Cards) != 1 || len(room.Participants) != 1 {
+		t.Fatalf(
+			"lost data: messages=%d picks=%d cards=%d participants=%d state=%s",
+			len(room.Messages),
+			len(room.PickedBalls),
+			len(room.Cards),
+			len(room.Participants),
+			room.PickState,
+		)
 	}
 	seen := map[string]bool{}
 	for _, message := range room.Messages {
@@ -146,14 +212,14 @@ func TestConcurrentMessagesAndPicks(t *testing.T) {
 }
 
 func TestRetrySafeControlsAndEventOrder(t *testing.T) {
-	s, repo, events, id := testService(t)
+	s, _, events, id := testService(t)
 	ctx := context.Background()
 	mustSucceed(t, s.StartGame(ctx, id, "admin"))
-	before, err := repo.FindByID(ctx, id)
+	before, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	events.events = nil
 	mustSucceed(t, s.StartGame(ctx, id, "admin"))
-	after, err := repo.FindByID(ctx, id)
+	after, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	if !reflect.DeepEqual(before, after) || len(events.events) != 0 {
 		t.Fatal("start retry changed room")
@@ -169,13 +235,18 @@ func TestRetrySafeControlsAndEventOrder(t *testing.T) {
 	if len(events.events) != 2 {
 		t.Fatal("start retry did not rebroadcast")
 	}
-	if _, ok := events.events[0].(openapi.DisplayPickStartedEvent); !ok {
+	if _, ok := events.events[0].(event.DisplayPickStarted); !ok {
 		t.Fatal("missing display start")
 	}
-	if _, ok := events.events[1].(openapi.ParticipantPickStartedEvent); !ok {
+	if _, ok := events.events[1].(event.ParticipantPickStarted); !ok {
 		t.Fatal("missing participant start")
 	}
-	for _, control := range []func(context.Context, model.RoomID, model.UserID) error{s.StartGame, s.FinishGame, s.StartPick, s.CancelPick} {
+	for _, control := range []func(context.Context, model.RoomID, model.UserID) error{
+		s.StartGame,
+		s.FinishGame,
+		s.StartPick,
+		s.CancelPick,
+	} {
 		if err := control(ctx, id, "alice"); !errors.Is(err, model.ErrRoomForbidden) {
 			t.Fatalf("permission error: %v", err)
 		}
@@ -185,16 +256,16 @@ func TestRetrySafeControlsAndEventOrder(t *testing.T) {
 	if len(events.events) != 4 {
 		t.Fatalf("events: %d", len(events.events))
 	}
-	if _, ok := events.events[0].(openapi.DisplayPickCanceledEvent); !ok {
+	if _, ok := events.events[0].(event.DisplayPickCanceled); !ok {
 		t.Fatal("missing display cancel")
 	}
-	if _, ok := events.events[1].(openapi.ParticipantPickCanceledEvent); !ok {
+	if _, ok := events.events[1].(event.ParticipantPickCanceled); !ok {
 		t.Fatal("missing participant cancel")
 	}
-	if _, ok := events.events[2].(openapi.ParticipantGameFinishedEvent); !ok {
+	if _, ok := events.events[2].(event.ParticipantGameFinished); !ok {
 		t.Fatal("missing participant finish")
 	}
-	if _, ok := events.events[3].(openapi.DisplayGameFinishedEvent); !ok {
+	if _, ok := events.events[3].(event.DisplayGameFinished); !ok {
 		t.Fatal("missing display finish")
 	}
 	events.events = nil
@@ -206,11 +277,11 @@ func TestRetrySafeControlsAndEventOrder(t *testing.T) {
 }
 
 func TestBroadcastFailureAfterCommit(t *testing.T) {
-	s, repo, events, id := testService(t)
+	s, _, events, id := testService(t)
 	ctx := context.Background()
 	events.fail = true
 	events.check = func() {
-		room, err := repo.FindByID(ctx, id)
+		room, err := s.readAllForTest(ctx, id)
 		mustSucceed(t, err)
 		if len(room.Messages) != 1 {
 			t.Fatal("broadcast happened before commit")
@@ -223,35 +294,30 @@ func TestBroadcastFailureAfterCommit(t *testing.T) {
 	}
 }
 
-type collisionRepository struct {
-	repository.RoomRepository
-	checks int
-}
-
-func (r *collisionRepository) ActiveCodeExists(ctx context.Context, code model.RoomCode) (bool, error) {
-	r.checks++
-	if r.checks == 1 {
-		return true, nil
+func TestCreateRetriesRoomCodeCollision(t *testing.T) {
+	s, _, _, _ := testService(t)
+	tx := s.RoomService.tx
+	attempts := 0
+	s.RoomService.tx = func(ctx context.Context, run func(repository.Repository) error) error {
+		attempts++
+		if attempts == 1 {
+			return repository.ErrRoomCodeConflict
+		}
+		return tx(ctx, run)
 	}
-	return r.RoomRepository.ActiveCodeExists(ctx, code)
-}
-func TestCreateRetriesActiveCodeCollision(t *testing.T) {
-	s, repo, _, _ := testService(t)
-	collision := &collisionRepository{RoomRepository: repo}
-	s.roomRepository = collision
 	_, err := s.CreateRoom(context.Background(), model.RoomSettings{Name: "second"}, "admin")
 	mustSucceed(t, err)
-	if collision.checks != 2 {
-		t.Fatalf("code checks: %d", collision.checks)
+	if attempts != 2 {
+		t.Fatalf("作成回数 = %d", attempts)
 	}
 }
 
 func TestRoomLockCoversBroadcastAndSnapshotRegistration(t *testing.T) {
-	s, repo, events, id := testService(t)
+	s, _, events, id := testService(t)
 	ctx := context.Background()
 	// 状態変更が待機している間に、スナップショット読み込みと購読登録を行う状況を再現する。
 	unlock := s.LockRoom(id)
-	snapshot, err := s.GetRoom(ctx, id)
+	snapshot, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	done := make(chan error, 1)
 	go func() { _, err := s.PostMessage(ctx, id, "alice", "first"); done <- err }()
@@ -267,87 +333,95 @@ func TestRoomLockCoversBroadcastAndSnapshotRegistration(t *testing.T) {
 	registered = true
 	unlock()
 	mustSucceed(t, <-done)
-	// 配信処理が停止している間、次の状態変更が確定しないことを確認する。
+	// 配信が停止していても、別の投稿はコミットできる。
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	var once sync.Once
 	events.check = func() { once.Do(func() { close(entered); <-release }) }
 	go func() { _, err := s.PostMessage(ctx, id, "alice", "second"); done <- err }()
 	<-entered
-	room, err := repo.FindByID(ctx, id)
+	room, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	if len(room.Messages) != 2 {
 		t.Fatal("broadcast before commit")
 	}
+	committed := make(chan struct{})
+	tx := s.MessageService.tx
+	s.MessageService.tx = func(ctx context.Context, run func(repository.Repository) error) error {
+		err := tx(ctx, run)
+		close(committed)
+		return err
+	}
 	next := make(chan error, 1)
 	go func() { _, err := s.PostMessage(ctx, id, "alice", "third"); next <- err }()
+	select {
+	case <-committed:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("配信中の別投稿がコミットできない")
+	}
 	// 両方のイベントを配信し終えるまで、ルームのロックが保持されることを確認する。
-	s.locks.mu.Lock()
-	entry := s.locks.entries[id]
+	s.subscriptions.mu.Lock()
+	entry := s.subscriptions.entries[id]
 	if entry == nil {
 		t.Error("room lock released during broadcast")
-	} else if entry.mu.TryLock() {
-		entry.mu.Unlock()
+	} else if entry.TryLock() {
+		entry.Unlock()
 		t.Error("room lock not held during broadcast")
 	}
-	s.locks.mu.Unlock()
+	s.subscriptions.mu.Unlock()
 	close(release)
 	mustSucceed(t, <-done)
 	mustSucceed(t, <-next)
-	room, err = repo.FindByID(ctx, id)
+	room, err = s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	if len(room.Messages) != 3 {
 		t.Fatal("mutation lost after broadcast")
 	}
 }
 
-type failingTransaction struct{ repository.TransactionRunner }
-
-func (r failingTransaction) WithinTransaction(ctx context.Context, fn func(context.Context) error) error {
-	return r.TransactionRunner.WithinTransaction(ctx, func(ctx context.Context) error {
-		if err := fn(ctx); err != nil {
-			return err
-		}
-		return errors.New("transaction failed")
-	})
-}
 func TestTransactionFailureDoesNotBroadcast(t *testing.T) {
-	s, repo, events, id := testService(t)
-	s.transactionRunner = failingTransaction{s.transactionRunner}
-	_, err := s.PostMessage(context.Background(), id, "alice", "rolled back")
+	s, _, events, id := testService(t)
+	before, err := s.readAllForTest(context.Background(), id)
+	mustSucceed(t, err)
+	tx := s.MessageService.tx
+	s.MessageService.tx = func(ctx context.Context, run func(repository.Repository) error) error {
+		return tx(ctx, func(repo repository.Repository) error {
+			if err := run(repo); err != nil {
+				return err
+			}
+			return errors.New("transaction failed")
+		})
+	}
+	_, err = s.PostMessage(context.Background(), id, "alice", "rolled back")
 	if err == nil {
 		t.Fatal("expected transaction failure")
 	}
 	if len(events.events) != 0 {
 		t.Fatal("broadcast on rollback")
 	}
-	room, err := repo.FindByID(context.Background(), id)
+	room, err := s.readAllForTest(context.Background(), id)
 	mustSucceed(t, err)
-	if len(room.Messages) != 0 {
+	if len(room.Messages) != 0 || !room.UpdatedAt.Equal(before.UpdatedAt) {
 		t.Fatal("failed mutation persisted")
 	}
 }
-func TestActiveCodeExcludesFinishedRooms(t *testing.T) {
+func TestRoomCodeRemainsReservedAfterFinish(t *testing.T) {
 	s, repo, _, id := testService(t)
 	ctx := context.Background()
-	room, err := repo.FindByID(ctx, id)
+	room, err := s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
-	exists, err := repo.ActiveCodeExists(ctx, room.RoomCode)
-	mustSucceed(t, err)
-	if !exists {
-		t.Fatal("waiting code not reserved")
+	other := model.NewRoom(model.RoomID(uuid.New()), room.RoomCode, room.Settings)
+	if err := repo.CreateRoom(ctx, other); !errors.Is(err, repository.ErrRoomCodeConflict) {
+		t.Fatalf("待機中のコード重複: %v", err)
 	}
 	mustSucceed(t, s.StartGame(ctx, id, "admin"))
-	exists, err = repo.ActiveCodeExists(ctx, room.RoomCode)
-	mustSucceed(t, err)
-	if !exists {
-		t.Fatal("playing code not reserved")
+	if err := repo.CreateRoom(ctx, other); !errors.Is(err, repository.ErrRoomCodeConflict) {
+		t.Fatalf("ゲーム中のコード重複: %v", err)
 	}
 	mustSucceed(t, s.FinishGame(ctx, id, "admin"))
-	exists, err = repo.ActiveCodeExists(ctx, room.RoomCode)
-	mustSucceed(t, err)
-	if exists {
-		t.Fatal("finished code remains reserved")
+	if err := repo.CreateRoom(ctx, other); !errors.Is(err, repository.ErrRoomCodeConflict) {
+		t.Fatalf("終了後のコード重複: %v", err)
 	}
 }
 
@@ -355,22 +429,150 @@ func TestStartPickExhaustionPersists(t *testing.T) {
 	s, repo, events, id := testService(t)
 	ctx := context.Background()
 	mustSucceed(t, s.StartGame(ctx, id, "admin"))
-	room, err := repo.FindByID(ctx, id)
-	mustSucceed(t, err)
-	for number := 1; number <= 75; number++ {
-		room.PickedBalls = append(room.PickedBalls, model.BallNumber(number))
+	for range 75 {
+		mustSucceed(t, s.StartPick(ctx, id, "admin"))
+		mustSucceed(t, s.FinishPick(ctx, id, "admin"))
 	}
-	mustSucceed(t, repo.Save(ctx, room))
+	room, err := s.readAllForTest(ctx, id)
+	mustSucceed(t, err)
+	if len(room.BingoRecords) != model.BingoLineCount || len(room.ReachRecords) != 1 {
+		t.Fatalf(
+			"expected all bingo lines and one initial reach, got %d bingo records and %d reach records",
+			len(room.BingoRecords),
+			len(room.ReachRecords),
+		)
+	}
+	for _, cell := range room.Cards[0].Cells {
+		if cell.CellState != model.CardCellStateBingo {
+			t.Fatalf("expected cell %d to be bingo, got %s", cell.Index, cell.CellState)
+		}
+	}
+	// Recreate an existing room whose data has all balls but still has an idle pick state.
+	room.PickState = model.RoomPickStateIdle
+	mustSucceed(t, repo.UpdateRoomPickState(ctx, room.RoomID, room.PickState))
 	events.events = nil
 	if err := s.StartPick(ctx, id, "admin"); !errors.Is(err, model.ErrNoDrawableBalls) {
 		t.Fatalf("exhausted start: %v", err)
 	}
-	room, err = repo.FindByID(ctx, id)
+	room, err = s.readAllForTest(ctx, id)
 	mustSucceed(t, err)
 	if room.PickState != model.RoomPickStateExhausted || len(events.events) != 0 {
 		t.Fatal("exhaustion was rolled back or broadcast started")
 	}
 	if err := s.FinishPick(ctx, id, "alice"); !errors.Is(err, model.ErrRoomForbidden) {
 		t.Fatalf("permission: %v", err)
+	}
+}
+
+func TestMessageMembershipAndGameEnd(t *testing.T) {
+	s, _, _, id := testService(t)
+	ctx := context.Background()
+	for _, user := range []model.UserID{"admin", "alice"} {
+		_, err := s.PostMessage(ctx, id, user, "hello")
+		mustSucceed(t, err)
+	}
+	if _, err := s.PostMessage(ctx, id, "bob", "hello"); !errors.Is(err, model.ErrRoomMessageNotAllowed) {
+		t.Fatalf("未参加者の投稿エラー = %v", err)
+	}
+	if _, err := s.GetMessages(ctx, id, "bob"); !errors.Is(err, model.ErrRoomForbidden) {
+		t.Fatalf("未参加者の履歴取得エラー = %v", err)
+	}
+	mustSucceed(t, s.StartGame(ctx, id, "admin"))
+	mustSucceed(t, s.FinishGame(ctx, id, "admin"))
+	if _, err := s.PostMessage(ctx, id, "alice", "hello"); !errors.Is(err, model.ErrRoomMessageNotPostable) {
+		t.Fatalf("終了後の投稿エラー = %v", err)
+	}
+	messages, err := s.GetMessages(ctx, id, "alice")
+	mustSucceed(t, err)
+	if len(messages) != 2 {
+		t.Fatalf("終了後の履歴件数 = %d", len(messages))
+	}
+}
+
+func TestMutationRollsBackNoDrawableBalls(t *testing.T) {
+	s, repo, _, id := testService(t)
+	ctx := context.Background()
+	before, err := repo.GetRoom(ctx, id)
+	mustSucceed(t, err)
+	err = s.QRCodeService.run(ctx, id, exclusive, func(repo repository.Repository) error {
+		if err := repo.UpdateRoomQRCode(ctx, id, !before.QrCodeVisible); err != nil {
+			return err
+		}
+		return model.ErrNoDrawableBalls
+	}, func(RoomEventSender) {})
+	if !errors.Is(err, model.ErrNoDrawableBalls) {
+		t.Fatalf("更新エラー = %v", err)
+	}
+	after, err := repo.GetRoom(ctx, id)
+	mustSucceed(t, err)
+	if after.QrCodeVisible != before.QrCodeVisible {
+		t.Fatal("球切れエラーで途中の更新がコミットされた")
+	}
+}
+
+func TestJoinAndPostPreserveRoomTimestamp(t *testing.T) {
+	s, repo, events, id := testService(t)
+	ctx := context.Background()
+	before, err := repo.GetRoom(ctx, id)
+	mustSucceed(t, err)
+	mustSucceed(t, s.PostParticipants(ctx, id, "bob"))
+	mustSucceed(t, s.PostParticipants(ctx, id, "bob"))
+	if len(events.events) != 1 {
+		t.Fatalf("参加通知の件数 = %d", len(events.events))
+	}
+	_, err = s.PostMessage(ctx, id, "bob", "hello")
+	mustSucceed(t, err)
+	after, err := repo.GetRoom(ctx, id)
+	mustSucceed(t, err)
+	if !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Fatal("参加・投稿でルームの更新日時が変化した")
+	}
+}
+
+func (s *testServices) readAllForTest(ctx context.Context, roomID model.RoomID) (*model.Room, error) {
+	room, err := s.repo.GetRoom(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.loadRoomMembers(ctx, room); err != nil {
+		return nil, err
+	}
+	if err := loadRoomGameData(ctx, s.repo, room); err != nil {
+		return nil, err
+	}
+	room.Messages, err = s.repo.GetMessages(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+	return room, nil
+}
+
+func (s *testServices) loadRoomMembers(ctx context.Context, room *model.Room) error {
+	var err error
+	room.Settings.Admins, err = s.repo.GetAdmins(ctx, room.RoomID)
+	if err != nil {
+		return err
+	}
+	room.Participants, err = s.repo.GetParticipants(ctx, room.RoomID)
+	return err
+}
+
+func TestJoinIdempotentAfterStart(t *testing.T) {
+	s, repo, events, id := testService(t)
+	ctx := t.Context()
+	before, err := repo.GetParticipants(ctx, id)
+	mustSucceed(t, err)
+	for _, transition := range []func(context.Context, model.RoomID, model.UserID) error{s.StartGame, s.FinishGame} {
+		mustSucceed(t, transition(ctx, id, "admin"))
+		events.events = nil
+		mustSucceed(t, s.PostParticipants(ctx, id, "alice"))
+		if err := s.PostParticipants(ctx, id, "bob"); !errors.Is(err, model.ErrRoomNotJoinable) {
+			t.Fatalf("新規参加の結果 = %v", err)
+		}
+		after, err := repo.GetParticipants(ctx, id)
+		mustSucceed(t, err)
+		if !reflect.DeepEqual(before, after) || len(events.events) != 0 {
+			t.Fatal("再参加で参加者情報または通知が変化した")
+		}
 	}
 }

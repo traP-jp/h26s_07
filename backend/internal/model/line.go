@@ -1,5 +1,7 @@
 package model
 
+type LineIndex uint8
+
 const (
 	BingoLineCount = 12
 )

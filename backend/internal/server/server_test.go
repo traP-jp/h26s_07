@@ -11,7 +11,10 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	e := New(testConfig(), nil)
+	e, err := New(testConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
 
@@ -23,7 +26,10 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestGetMeUsesForwardedUser(t *testing.T) {
-	e := New(testConfig(), nil)
+	e, err := New(testConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
 	req.Header.Set("X-Forwarded-User", "mumumu")
 	rec := httptest.NewRecorder()
@@ -44,24 +50,21 @@ func TestGetMeUsesForwardedUser(t *testing.T) {
 	}
 }
 
-func TestGetMeFallsBackToDeveloper(t *testing.T) {
-	e := New(testConfig(), nil)
-	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
-	rec := httptest.NewRecorder()
-
-	e.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
+func TestGetMeRejectsMissingUser(t *testing.T) {
+	e, err := New(testConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	var body openapi.User
-	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	if body.UserID != "traP" {
-		t.Fatalf("unexpected response: %+v", body)
+	for _, header := range []string{"", " \t "} {
+		req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+		if header != "" {
+			req.Header.Set("X-Forwarded-User", header)
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("header %q: expected status %d, got %d", header, http.StatusUnauthorized, rec.Code)
+		}
 	}
 }
 

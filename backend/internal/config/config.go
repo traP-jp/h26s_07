@@ -30,11 +30,11 @@ func Load() Config {
 		CORSAllowOrigins: envList("CORS_ALLOW_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173"}),
 		Database: DatabaseConfig{
 			URL:      env("DATABASE_URL", ""),
-			Host:     env("DB_HOST", "127.0.0.1"),
-			Port:     env("DB_PORT", "3306"),
-			User:     env("DB_USER", env("MARIADB_USER", "")),
-			Password: env("DB_PASSWORD", env("MARIADB_PASSWORD", "")),
-			Name:     env("DB_NAME", env("MARIADB_DATABASE", "")),
+			Host:     env("NS_MARIADB_HOSTNAME", env("DB_HOST", "127.0.0.1")),
+			Port:     env("NS_MARIADB_PORT", env("DB_PORT", "3306")),
+			User:     env("NS_MARIADB_USER", env("DB_USER", env("MARIADB_USER", ""))),
+			Password: env("NS_MARIADB_PASSWORD", env("DB_PASSWORD", env("MARIADB_PASSWORD", ""))),
+			Name:     env("NS_MARIADB_DATABASE", env("DB_NAME", env("MARIADB_DATABASE", ""))),
 		},
 	}
 }
