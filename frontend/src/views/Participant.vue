@@ -110,7 +110,12 @@ function stopBingoFireworks(dispose = false) {
       </div>
       <template v-else>
         <p role="status" class="participant-room__finished">
-          {{ roomState === 'finished' ? 'ゲームが終了しました' : '' }}
+          <span
+            v-if="roomState === 'finished'"
+            class="block transition-opacity duration-500 ease-out starting:opacity-0"
+          >
+            ゲームが終了しました
+          </span>
         </p>
         <BingoCardPaper
           class="participant-room__bingo-card"

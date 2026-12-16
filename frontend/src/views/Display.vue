@@ -11,7 +11,11 @@
       <div class="display-page__stage">
         <div class="display-page__content">
           <div class="display-page__latest-ball">
-            <p v-if="isGameFinished" role="status" class="display-page__finished">
+            <p
+              v-if="isGameFinished"
+              role="status"
+              class="display-page__finished transition-opacity duration-500 ease-out starting:opacity-0"
+            >
               ゲームが終了しました
             </p>
             <NumberBall
