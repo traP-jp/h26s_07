@@ -26,7 +26,7 @@ const qrCode = useQRCode(participantUrl, {
     :dismissible="false"
     fullscreen
     :ui="{
-      content: 'w-full h-full bg-transparent  p-8',
+      content: 'w-full h-full bg-transparent p-[min(3vw,2rem)]',
     }"
   >
     <template #content>
@@ -51,32 +51,39 @@ const qrCode = useQRCode(participantUrl, {
 }
 
 .display-participant-qr__panel {
-  width: 34%;
+  width: min(40vh, 85vw);
   aspect-ratio: 1 / 1;
-  height: auto;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  justify-items: center;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
   border-radius: 12px;
   background: rgb(255 255 255 / 0.92);
   box-shadow: 0 12px 32px rgb(14 39 78 / 0.16);
 }
 
 .display-participant-qr__title {
-  margin-top: 16px;
-  font-size: 24px;
+  margin: 0;
+  font-size: min(24px, 3.5vh);
+  line-height: 1.2;
   font-weight: 900;
   color: #173f75;
 }
 
 .display-participant-qr__image {
   width: 67%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
 }
 
 .display-participant-qr__url {
-  width: 100%;
-  margin-bottom: 24px;
-  font-size: 0.8em;
+  width: 90%;
+  margin: 0;
+  font-size: min(12px, 1.6vh);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
   font-weight: 700;
   text-align: center;
   color: #395875;
