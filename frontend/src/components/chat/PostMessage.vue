@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { apiClient } from '@/api/apiClient'
+import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
 
 const { roomId, variant = 'default' } = defineProps<{
   roomId: string
   variant?: 'default' | 'light'
 }>()
 
+const room = useRoomWebSocketStore()
 const newMessage = ref('')
 const sending = ref(false)
 const sendError = ref('')
@@ -36,7 +38,11 @@ const post = async () => {
 </script>
 
 <template>
-  <div class="wrapper" :class="{ 'wrapper--light': variant === 'light' }">
+  <p v-if="room.roomState === 'finished'" role="status" class="chat-closed">
+    <UIcon name="i-lucide-lock-keyhole" aria-hidden="true" class="size-4" />
+    ゲームが終了したため送信できません
+  </p>
+  <div v-else class="wrapper" :class="{ 'wrapper--light': variant === 'light' }">
     <div class="newMessage">
       <input
         v-model="newMessage"
@@ -55,6 +61,19 @@ const post = async () => {
 </template>
 
 <style scoped>
+.chat-closed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 48px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .wrapper {
   display: flex;
   box-sizing: border-box;

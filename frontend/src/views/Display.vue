@@ -11,7 +11,11 @@
       <div class="display-page__stage">
         <div class="display-page__content">
           <div class="display-page__latest-ball">
+            <p v-if="isGameFinished" role="status" class="display-page__finished">
+              ゲームが終了しました
+            </p>
             <NumberBall
+              v-else
               class="display-page__latest-number"
               :ball-color="displayBallPalette.picked"
               :text-color="displayBallPalette.text"
@@ -43,7 +47,11 @@
         :icon="isFullscreen ? 'i-lucide-minimize' : 'i-lucide-expand'"
         @click="toggleFullscreen"
       />
-      <DisplayParticipantQrCode :room-code="props.roomCode" :open="qrCodeVisible ?? false" />
+      <DisplayParticipantQrCode
+        v-if="!isGameFinished"
+        :room-code="props.roomCode"
+        :open="qrCodeVisible ?? false"
+      />
 
       <GameStartCutin
         v-if="showCutin"
@@ -85,6 +93,7 @@ const { bottomText, cutinKey, handleCutinComplete, showCutin, topText } = useDis
 useNumberBallFavicon()
 
 const isGameWaiting = computed(() => roomState.value === 'waiting')
+const isGameFinished = computed(() => roomState.value === 'finished')
 
 function syncFullscreenState() {
   isFullscreen.value = document.fullscreenElement === displayPageElement.value
@@ -176,6 +185,12 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   container-type: size;
+}
+
+.display-page__finished {
+  color: #173f75;
+  font-size: min(7cqw, 9vh);
+  font-weight: 900;
 }
 
 .display-page__latest-number {
