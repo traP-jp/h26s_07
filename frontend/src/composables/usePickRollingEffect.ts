@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 
 import type { PickedBall } from '@/api/schema'
 import { getBallPalette } from '@/components/display/ballPalette'
-import { useSoundEffect } from '@/composables/useSoundEffect'
+import { usePickSounds } from '@/composables/usePickSounds'
 import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
 
 function createRandomPickedBall() {
@@ -14,8 +14,7 @@ export function usePickRollingEffect() {
   const roomWebSocketStore = useRoomWebSocketStore()
   const { latestBall, latestEvent, pickState, roomState } = storeToRefs(roomWebSocketStore)
   const rollingPickedBall = ref<PickedBall | null>(null)
-  const drumroll = useSoundEffect('drumroll', { loop: true })
-  const cymbal = useSoundEffect('cymbal')
+  const { startDrumroll, stopDrumroll, playCymbal } = usePickSounds()
   let rollingTimerId: number | null = null
 
   const displayBall = computed(() => {
@@ -73,10 +72,10 @@ export function usePickRollingEffect() {
       stopRollingBall()
       if (state === 'picking') {
         startRollingBall()
-        drumroll.play()
+        void startDrumroll()
       } else {
         rollingPickedBall.value = null
-        drumroll.stop()
+        stopDrumroll()
       }
     },
     { immediate: true },
@@ -84,13 +83,12 @@ export function usePickRollingEffect() {
 
   watch(latestEvent, (event) => {
     if (event?.type === 'PickFinished') {
-      cymbal.play()
+      void playCymbal()
     }
   })
 
   onBeforeUnmount(() => {
     stopRollingBall()
-    drumroll.stop()
   })
 
   return {
