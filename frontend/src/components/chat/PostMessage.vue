@@ -14,12 +14,20 @@ const newMessage = ref('')
 const sending = ref(false)
 const toast = useToast()
 const messageLength = computed(() => Array.from(newMessage.value).length)
-const canSend = computed(
-  () => newMessage.value.trim().length > 0 && messageLength.value <= 500 && !sending.value,
-)
+const canSend = computed(() => newMessage.value.trim().length > 0 && !sending.value)
 
 const post = async () => {
   if (!canSend.value || sending.value) return
+  if (messageLength.value > 500) {
+    toast.add({
+      title: '500文字を超えています',
+      description: `現在 ${messageLength.value} 文字です。短くしてから送信してください。`,
+      color: 'warning',
+      icon: 'i-lucide-text',
+      class: 'mb-12',
+    })
+    return
+  }
   sending.value = true
   try {
     const response = await apiClient.POST('/api/rooms/{roomId}/chats', {
