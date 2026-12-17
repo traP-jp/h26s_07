@@ -1,82 +1,38 @@
 <script setup lang="ts">
-import type { UserId } from '@/api/schema'
-import UserIcon from '@/components/common/UserIcon.vue'
-
 defineProps<{
-  userId: UserId
   content: string
-  notificationType?: 'bingo' | 'reach' | 'notice'
+  notificationType: 'bingo' | 'reach' | 'notice'
 }>()
 </script>
 
 <template>
-  <div class="message">
-    <UserIcon v-if="userId != ''" :user-id="userId" class="icon"></UserIcon>
-    <div
-      class="nakami"
-      :class="{
-        special: userId == '',
-        'special--bingo': notificationType === 'bingo',
-        'special--reach': notificationType === 'reach',
-        'special--notice': notificationType === 'notice',
-      }"
-    >
-      {{ content }}
-    </div>
-  </div>
+  <p class="event" :class="notificationType">
+    <slot>{{ content }}</slot>
+  </p>
 </template>
 
 <style scoped>
-.message {
-  display: flex;
-  align-items: start;
-  gap: 8px;
-  padding-left: 8px;
-  padding-top: 8px;
-  padding-right: 8px;
-}
-.icon {
-  width: 36px;
-  height: 36px;
-  margin-right: 6px;
-  flex-shrink: 0;
-  border-radius: 18px;
-  overflow: hidden;
-}
-.nakami.special {
-  width: 100%;
-  max-width: 100%;
+.event {
+  padding: 9px 12px;
+  border-radius: 12px;
   text-align: center;
-  border-radius: 10px;
-  font-weight: 600;
-  font-size: 1.4em;
-  line-height: 1;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
-.nakami.special--bingo {
-  background: #3972b8;
-  color: #ffffff;
-  opacity: 0.9;
+.bingo {
+  color: #e4efff;
+  background: #2864c4;
+  font-size: 15px;
+  font-weight: 700;
 }
-.nakami.special--reach {
-  background: #ffffff;
-  color: #185aa9;
-  opacity: 0.9;
+.reach {
+  background: #e7f1ff;
+  color: #2159a8;
 }
-.nakami.special--notice {
-  border-color: #f1d529;
-  background: #fff2a8;
-  color: #37506f;
-}
-.nakami {
-  max-width: 75%;
-  padding: 10px 14px;
-  background: #ffffff;
-  border-radius: 0 14px 14px 14px;
-  color: #24364d;
-  opacity: 0.9;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+.notice {
+  background: #fff2ce;
+  color: #805211;
 }
 </style>

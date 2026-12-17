@@ -34,7 +34,6 @@
           <RoomStatsBar />
         </div>
         <div class="display-page__chat">
-          <div class="display-page__chat-header">Chat</div>
           <ChatContainer
             :key="props.roomCode"
             :room-code="props.roomCode"
@@ -209,31 +208,10 @@ onBeforeUnmount(() => {
 }
 
 .display-page__chat {
-  box-sizing: border-box;
   position: relative;
   z-index: 1;
-  display: flex;
   min-width: 0;
   min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 0.5);
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.46);
-  box-shadow: 0 18px 45px rgb(20 55 110 / 0.16);
-  backdrop-filter: blur(14px) saturate(1.25);
-}
-
-.display-page__chat-header {
-  flex: 0 0 auto;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.48);
-  background: rgb(255 255 255 / 0.82);
-  backdrop-filter: blur(10px) saturate(1.2);
-  color: #1f4f8f;
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1;
 }
 
 .display-page__fullscreen-button {

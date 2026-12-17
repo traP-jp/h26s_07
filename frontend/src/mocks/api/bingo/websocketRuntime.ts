@@ -185,12 +185,16 @@ function scheduleScript(
       if (event.type === 'PickFinished') {
         const body = event.body as { newActivityLog: ActivityLogEntry[] }
         const knownIds = new Set(activityLogIdsByConnection.get(connection) ?? [])
+        // ライブチャットと同じ時計を使い、同じ抽選の通知は同時刻にする。
+        const createdAt = new Date().toISOString()
         const newActivityLog = orderedActivityLog(
-          body.newActivityLog.filter((entry) => {
-            if (knownIds.has(entry.id)) return false
-            knownIds.add(entry.id)
-            return true
-          }),
+          body.newActivityLog
+            .filter((entry) => {
+              if (knownIds.has(entry.id)) return false
+              knownIds.add(entry.id)
+              return true
+            })
+            .map((entry) => ({ ...entry, createdAt })),
         )
         const connectionEvent = eventForConnection(connection, {
           ...event,
@@ -198,7 +202,7 @@ function scheduleScript(
         })
         const delivered = sendEventToConnection(connection, connectionEvent)
         if (!delivered) return
-        appendActivityLog(connection.roomId, body.newActivityLog)
+        appendActivityLog(connection.roomId, newActivityLog)
         activityLogIdsByConnection.set(connection, knownIds)
         latestPickByConnection.set(key, connectionEvent)
         pickStateByConnection.set(key, 'idle')
@@ -245,6 +249,18 @@ export function startMockRoomWebSocket(connection: MockSocketConnection): void {
   const room = roomByPathParam(connection.roomId)
   const event = initializedEvent(connection)
   const body = event.body as { activityLog: ActivityLogEntry[]; card?: Card }
+  if (new URLSearchParams(location.search).get('reach') === 'all') {
+    body.activityLog = [
+      ...body.activityLog,
+      ...room.participants.map(({ user }) => ({
+        id: `reach-50-${user.userId}`,
+        kind: 'reach' as const,
+        pickBall: 50,
+        user,
+        createdAt: new Date().toISOString(),
+      })),
+    ]
+  }
   activityLogIdsByConnection.set(connection, new Set(body.activityLog.map((entry) => entry.id)))
   sendEventToConnection(connection, event)
 
