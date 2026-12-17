@@ -26,7 +26,7 @@ defineProps<{ message: Message }>()
 article {
   display: flex;
   gap: 9px;
-  align-items: flex-start;
+  align-items: center;
   overflow-wrap: anywhere;
 }
 .avatar {
@@ -42,7 +42,7 @@ article {
   align-items: baseline;
   gap: 7px;
   margin: 0 0 3px 2px;
-  color: #50647e;
+  color: var(--chat-meta, #50647e);
   font-size: 12px;
 }
 .meta strong {
@@ -50,7 +50,7 @@ article {
 }
 time {
   flex-shrink: 0;
-  color: #6b7b91;
+  color: var(--chat-time, #6b7b91);
   font: 11px/1.4 system-ui;
   font-variant-numeric: tabular-nums;
 }
@@ -58,7 +58,7 @@ article p {
   color: #162d4e;
   padding: 8px 13px;
   border-radius: 4px 17px 17px;
-  background: #f0f4fa;
+  background: var(--chat-bubble, #f0f4fa);
   font-size: 15px;
   line-height: 1.55;
   white-space: pre-wrap;

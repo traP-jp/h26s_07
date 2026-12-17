@@ -38,7 +38,7 @@ const roomsStore = useRoomsStore()
 const { activityLog } = storeToRefs(store)
 
 type NotificationType = 'bingo' | 'reach' | 'notice'
-type TimelineMessage = Message & { notificationType?: NotificationType; reachUsers?: string[] }
+type TimelineMessage = Message & { notificationType?: NotificationType; users?: string[] }
 
 const sortedMessages = <T extends Message>(items: T[]) =>
   [...items].sort((a, b) => {
@@ -90,17 +90,7 @@ const groupActivityEntriesByPick = (entries: ActivityLogEntry[]): ActivityGroup[
   return [...groups.values()]
 }
 
-const bingoMessages = (entries: ActivityLogEntry[]) =>
-  groupActivityEntriesByPick(entries).map(({ key, createdAt, entries }) =>
-    systemMessage(
-      `${entries.map((entry) => entry.user.userId).join('、')} がビンゴしました！`,
-      createdAt,
-      'bingo',
-      key,
-    ),
-  )
-
-const reachMessages = (entries: ActivityLogEntry[]) =>
+const resultMessages = (entries: ActivityLogEntry[], kind: 'reach' | 'bingo') =>
   groupActivityEntriesByPick(entries).map(({ key, createdAt, entries }) => {
     const users = [...new Set(entries.map((entry) => entry.user.userId))]
     const self = variant === 'participant' ? me.userId : null
@@ -108,15 +98,11 @@ const reachMessages = (entries: ActivityLogEntry[]) =>
       users.splice(users.indexOf(self), 1)
       users.unshift(self)
     }
-    const others = users.length > 3 ? ` ほか${users.length - 3}人` : ''
+    const label = kind === 'bingo' ? 'ビンゴ' : 'リーチ'
+    const subject = users.length > 1 ? `${users.length}人` : users[0]
     return {
-      ...systemMessage(
-        `${users.slice(0, 3).join('、')}${others} がリーチしました！`,
-        createdAt,
-        'reach',
-        key,
-      ),
-      reachUsers: users,
+      ...systemMessage(`${subject}が${label}しました！`, createdAt, kind, key),
+      users,
     }
   })
 
@@ -127,7 +113,7 @@ const summaryMessages = computed(() => {
     (entry) => entry.kind === 'bingo' && (entry.lineCount ?? 1) === 1,
   )
   const reachEntries = activityLog.value.filter((entry) => entry.kind === 'reach')
-  return [...bingoMessages(bingoEntries), ...reachMessages(reachEntries)]
+  return [...resultMessages(bingoEntries, 'bingo'), ...resultMessages(reachEntries, 'reach')]
 })
 
 const timelineMessages = computed<TimelineMessage[]>(() =>
@@ -244,7 +230,9 @@ watch(participantChatOpen, (open) => {
       direction="bottom"
       :handle="true"
       :ui="{
-        content: 'bg-white p-0 sm:hidden h-[82dvh] max-h-[82dvh]',
+        overlay: 'bg-slate-900/10',
+        content:
+          'bg-white/70 backdrop-blur-2xl backdrop-saturate-125 rounded-t-3xl ring-white/70 p-0 sm:hidden h-[82dvh] max-h-[82dvh]',
       }"
     >
       <button
@@ -305,7 +293,8 @@ watch(participantChatOpen, (open) => {
   border: 0;
   border-top: 1px solid rgb(35 63 105 / 0.14);
   border-radius: 18px 18px 0 0;
-  background: rgb(255 255 255 / 0.97);
+  background: rgb(255 255 255 / 0.72);
+  backdrop-filter: blur(20px) saturate(1.2);
   box-shadow: 0 -10px 30px rgb(24 47 85 / 0.18);
   color: #233f69;
   text-align: left;

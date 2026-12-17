@@ -2,14 +2,13 @@
 import { nextTick } from 'vue'
 import { useChatScroll } from './useChatScroll'
 import type { Message, RoomId } from '@/api/schema'
-import { useCurrentUserStore } from '@/stores/currentUser'
 import ChatPost from './ChatPost.vue'
 import MessageContainer from './MessageContainer.vue'
 import PostMessage from './PostMessage.vue'
 
 type ChatEntry = Message & {
   notificationType?: 'reach' | 'bingo' | 'notice'
-  reachUsers?: string[]
+  users?: string[]
 }
 const { messages, roomId, drawer, display } = defineProps<{
   messages: ChatEntry[]
@@ -18,7 +17,6 @@ const { messages, roomId, drawer, display } = defineProps<{
   display?: boolean
 }>()
 const emit = defineEmits<{ close: []; sent: [message: Message] }>()
-const me = useCurrentUserStore()
 const { log, rows, following, unread, onScroll, latest } = useChatScroll(() => messages)
 
 async function sent(message: Message) {
@@ -60,43 +58,9 @@ async function sent(message: Message) {
                 v-if="message.notificationType"
                 :notification-type="message.notificationType"
                 :content="message.content"
-              >
-                <template v-if="message.reachUsers && message.reachUsers.length > 3">
-                  {{ message.reachUsers.slice(0, 3).join('、') }}
-                  <UModal
-                    :title="`同時にリーチした人（${message.reachUsers.length}人）`"
-                    :ui="{ content: 'max-w-sm' }"
-                  >
-                    <button class="more" type="button">
-                      ほか{{ message.reachUsers.length - 3 }}人
-                    </button>
-                    <template #body>
-                      <ul class="grid gap-3">
-                        <li
-                          v-for="user in message.reachUsers"
-                          :key="user"
-                          class="flex items-center gap-3 wrap-anywhere"
-                        >
-                          <UAvatar
-                            :src="
-                              'https://q.trap.jp/api/v3/public/icon/' + encodeURIComponent(user)
-                            "
-                            :alt="user"
-                          />
-                          {{ user
-                          }}<span
-                            v-if="!display && user === me.userId"
-                            class="text-sm text-blue-700"
-                            >あなた</span
-                          >
-                        </li>
-                      </ul>
-                    </template>
-                  </UModal>
-                  がリーチしました！
-                </template>
-                <template v-else>{{ message.content }}</template>
-              </MessageContainer>
+                :users="message.users"
+                :display="display"
+              />
               <ChatPost v-else :message="message" />
             </div>
           </div>
@@ -116,13 +80,22 @@ async function sent(message: Message) {
   flex-direction: column;
   height: 100%;
   color: #192e50;
-  background: #fff;
+  --chat-bubble: rgb(255 255 255 / 0.8);
+  --chat-meta: #465c78;
+  --chat-time: #546881;
+  background: rgb(255 255 255 / 0.44);
+  border: 1px solid rgb(255 255 255 / 0.65);
   border-radius: 20px;
-  border: 1px solid #192e5014;
-  box-shadow: 0 12px 38px #223c7114;
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow:
+    inset 0 1px 0 #ffffff80,
+    0 18px 45px #14376e24;
   overflow: hidden;
 }
 .drawer {
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
   border: none;
   border-radius: 0;
   height: 100%;
@@ -135,11 +108,13 @@ header {
   padding: 0 18px;
   height: 50px;
   flex: none;
-  border-bottom: 1px solid #edf0f6;
+  background: rgb(255 255 255 / 0.52);
+  border-bottom: 1px solid rgb(255 255 255 / 0.6);
   font-weight: 800;
   letter-spacing: 0.03em;
 }
 .drawer header {
+  background: transparent;
   height: 44px;
   padding-bottom: 6px;
 }
@@ -179,12 +154,6 @@ header {
   color: #63758a;
   font-size: 13px;
   margin-block: auto;
-}
-.more {
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  padding: 0 4px;
 }
 .jump {
   position: absolute;

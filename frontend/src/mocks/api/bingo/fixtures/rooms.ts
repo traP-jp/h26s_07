@@ -1,4 +1,5 @@
 import type { Room } from '@/api/schema'
+import { crowdRoom } from './crowd'
 
 export const chatScrollRoom: Room = {
   roomId: '00000000-0000-4000-8000-000000000012',
@@ -133,6 +134,10 @@ export const mockRooms: Room[] = [
         user: { userId: 'howard127' },
         joinedAt: '2026-06-27T11:02:00.000Z',
       },
+      ...['kurosaki', 'kurao', 'minami', 'yamada'].map((userId) => ({
+        user: { userId },
+        joinedAt: '2026-06-27T11:03:00.000Z',
+      })),
     ],
     bingoSummaries: [],
     reachSummaries: [
@@ -480,6 +485,7 @@ export const mockRooms: Room[] = [
     createdAt: '2026-06-27T19:00:00.000Z',
     updatedAt: '2026-06-27T19:01:00.000Z',
   },
+  crowdRoom,
   chatScrollRoom,
   quickFinishRoom,
 ]

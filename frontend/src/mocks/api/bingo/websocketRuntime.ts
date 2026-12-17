@@ -12,6 +12,7 @@ import {
   scriptForRoom,
 } from './fixtures/index'
 import { chatScrollRoom, quickFinishRoom } from './fixtures/rooms'
+import { crowdRoom, crowdActivity, crowdBalls } from './fixtures/crowd'
 import { mockCards } from './fixtures/websocket'
 
 const scheduledDemoChatRoomIds = new Set<string>()
@@ -132,8 +133,8 @@ function initializedEvent(connection: MockSocketConnection): MockWebSocketEvent 
         pickedBalls?: number[]
       }
     | undefined
-  const pickedBalls =
-    latestPickBody?.pickedBalls ?? (room.state === 'waiting' ? [] : initialPickedBalls)
+  const startingBalls = room.roomId === crowdRoom.roomId ? crowdBalls : initialPickedBalls
+  const pickedBalls = latestPickBody?.pickedBalls ?? (room.state === 'waiting' ? [] : startingBalls)
 
   if (connection.mode === 'participant') {
     const participantIndex = room.participants.findIndex(
@@ -249,20 +250,28 @@ export function startMockRoomWebSocket(connection: MockSocketConnection): void {
   const room = roomByPathParam(connection.roomId)
   const event = initializedEvent(connection)
   const body = event.body as { activityLog: ActivityLogEntry[]; card?: Card }
-  if (new URLSearchParams(location.search).get('reach') === 'all') {
+  const isCrowdRoom = room.roomId === crowdRoom.roomId
+  if (isCrowdRoom) {
+    body.activityLog = [...crowdActivity]
+  } else if (new URLSearchParams(location.search).get('reach') === 'all') {
+    const createdAt = new Date().toISOString()
+    const pickBall = initialPickedBalls.at(-1)!
     body.activityLog = [
       ...body.activityLog,
       ...room.participants.map(({ user }) => ({
-        id: `reach-50-${user.userId}`,
+        id: `reach-${pickBall}-${user.userId}`,
         kind: 'reach' as const,
-        pickBall: 50,
+        pickBall,
         user,
-        createdAt: new Date().toISOString(),
+        createdAt,
       })),
     ]
   }
   activityLogIdsByConnection.set(connection, new Set(body.activityLog.map((entry) => entry.id)))
   sendEventToConnection(connection, event)
+
+  // 一覧を確認する間、デモ投稿で通知が流れないようにする。
+  if (isCrowdRoom) return
 
   if (room.roomId === quickFinishRoom.roomId) {
     window.setTimeout(() => {

@@ -1,38 +1,49 @@
 <template>
   <div class="room-stats-bar">
-    <div v-for="stat in stats" :key="stat.label" class="room-stats-bar__item">
-      <span class="room-stats-bar__label">{{ stat.label }}</span>
-      <span class="room-stats-bar__value">
-        <span>{{ stat.value }}</span>
-        <span class="room-stats-bar__unit">人</span>
-      </span>
-    </div>
+    <UPopover
+      v-for="stat in stats"
+      :key="stat.label"
+      :mode="hover ? 'hover' : 'click'"
+      :open-delay="0"
+      :close-delay="0"
+      portal="#display-stats-layer"
+      :content="{ side: 'top', sideOffset: 15 }"
+      :ui="{
+        content:
+          'pointer-events-auto !animate-none rounded-3xl bg-transparent ring-0 shadow-none overflow-visible',
+      }"
+    >
+      <button type="button" class="room-stats-bar__item">
+        <span class="room-stats-bar__label">{{ stat.label }}</span>
+        <span class="room-stats-bar__value">
+          <span>{{ stat.users.length }}</span>
+          <span class="room-stats-bar__unit">人</span>
+        </span>
+      </button>
+      <template #content>
+        <section class="breakdown room-glass">
+          <h3>
+            {{ stat.title }}<span>{{ stat.users.length }}人</span>
+          </h3>
+          <UserList v-if="stat.users.length" class="members" :users="stat.users" />
+          <p v-else>まだいません</p>
+        </section>
+      </template>
+    </UPopover>
   </div>
 </template>
-
 <script setup lang="ts">
 import { computed } from 'vue'
-import { storeToRefs } from 'pinia'
-
+import { useMediaQuery } from '@vueuse/core'
 import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
+import UserList from '@/components/common/UserList.vue'
 
-const roomWebSocketStore = useRoomWebSocketStore()
-const { bingoParticipantCount, participantCount, reachParticipantCount } =
-  storeToRefs(roomWebSocketStore)
-
+const room = useRoomWebSocketStore()
+const hover = useMediaQuery('(hover: hover)')
 const stats = computed(() => [
-  {
-    label: '参加',
-    value: participantCount.value,
-  },
-  {
-    label: 'ビンゴ',
-    value: bingoParticipantCount.value,
-  },
-  {
-    label: 'リーチ',
-    value: reachParticipantCount.value,
-  },
+  { label: '参加', title: '参加者', users: room.participants.map((user) => user.userId) },
+  { label: 'ビンゴ', title: 'ビンゴした人', users: [...room.bingoUserIds] },
+  { label: 'リーチ', title: 'リーチ中の人', users: [...room.reachUserIds] },
 ])
 </script>
 
@@ -45,8 +56,8 @@ const stats = computed(() => [
   height: 65px;
   align-items: center;
   justify-content: center;
-  gap: 26px;
-  padding: 7px 36px;
+  gap: 2px;
+  padding: 5px;
   border: 1px solid rgb(255 255 255 / 0.46);
   border-radius: 999px;
   background: rgb(255 255 255 / 0.28);
@@ -56,7 +67,50 @@ const stats = computed(() => [
   backdrop-filter: blur(12px) saturate(1.18);
 }
 
+.breakdown {
+  display: flex;
+  flex-direction: column;
+  width: min(368px, 90vw);
+  max-height: min(383px, 60dvh);
+  overflow: hidden;
+  font-size: 14px;
+}
+.breakdown h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  font-size: 16px;
+  font-weight: 800;
+  border-bottom: 1px solid #ffffffb3;
+}
+.breakdown h3 span {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: #28599e;
+}
+.members {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #30538240 transparent;
+  overscroll-behavior: contain;
+  padding: 14px 18px 18px;
+}
+.breakdown p {
+  padding: 18px;
+  color: #52657e;
+}
+.room-stats-bar__item:is(:hover, :focus-visible, [data-state='open']) {
+  background-color: rgb(255 255 255 / 0.58);
+  box-shadow:
+    inset 0 0 0 1px #ffffffa3,
+    0 3px 9px #123c7914;
+}
 .room-stats-bar__item {
+  cursor: pointer;
+  border-radius: 999px;
+  height: 100%;
   box-sizing: border-box;
   flex: 1 1 0;
   display: flex;
@@ -94,5 +148,12 @@ const stats = computed(() => [
 
 .room-stats-bar__unit {
   font-size: 0.68em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-stats-bar__item {
+    transition:
+      background-color 220ms ease-out,
+      box-shadow 220ms ease-out;
+  }
 }
 </style>
