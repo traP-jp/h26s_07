@@ -9,11 +9,10 @@ const props = defineProps<{
 const ballColor = computed(() => {
   switch (props.cell.cellState) {
     case 'bingo':
-      return '#ff9800'
-    case 'reach':
-      return '#f06fb1'
+      return '#ffdb54'
     case 'open':
       return '#4caf50'
+    case 'reach':
     case 'closed':
     default:
       return '#dddddd'
@@ -23,9 +22,10 @@ const ballColor = computed(() => {
 const textColor = computed(() => {
   switch (props.cell.cellState) {
     case 'bingo':
-    case 'reach':
+      return '#513100'
     case 'open':
       return '#ffffff'
+    case 'reach':
     case 'closed':
     default:
       return '#333333'
