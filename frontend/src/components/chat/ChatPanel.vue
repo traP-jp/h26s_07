@@ -17,7 +17,7 @@ const { messages, roomId, drawer, display } = defineProps<{
   display?: boolean
 }>()
 const emit = defineEmits<{ close: []; sent: [message: Message] }>()
-const { log, rows, following, unread, onScroll, latest } = useChatScroll(() => messages)
+const { log, rows, arrivedState, latest } = useChatScroll(() => messages)
 
 async function sent(message: Message) {
   emit('sent', message)
@@ -41,14 +41,7 @@ async function sent(message: Message) {
       />
     </header>
     <div class="feed">
-      <div
-        ref="log"
-        class="timeline"
-        role="log"
-        aria-label="チャット履歴"
-        data-vaul-no-drag
-        @scroll="onScroll"
-      >
+      <div ref="log" class="timeline" role="log" aria-label="チャット履歴" data-vaul-no-drag>
         <div class="chat-stack">
           <p v-if="!messages.length" class="empty">まだメッセージはありません</p>
 
@@ -66,9 +59,9 @@ async function sent(message: Message) {
           </div>
         </div>
       </div>
-      <UButton v-if="!following" class="jump" icon="i-lucide-arrow-down" @click="latest()">{{
-        unread ? '新着 ' + unread + '件' : '最新へ'
-      }}</UButton>
+      <UButton v-if="!arrivedState.bottom" class="jump" icon="i-lucide-arrow-down" @click="latest"
+        >最新へ</UButton
+      >
     </div>
     <PostMessage v-if="roomId" :room-id="roomId" @sent="sent" />
   </section>
