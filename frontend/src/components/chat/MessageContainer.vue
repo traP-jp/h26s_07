@@ -1,82 +1,171 @@
 <script setup lang="ts">
-import type { UserId } from '@/api/schema'
-import UserIcon from '@/components/common/UserIcon.vue'
+import { computed } from 'vue'
+import { useCurrentUserStore } from '@/stores/currentUser'
+import UserList from '../common/UserList.vue'
 
-defineProps<{
-  userId: UserId
+const {
+  users = [],
+  display,
+  notificationType,
+} = defineProps<{
   content: string
-  notificationType?: 'bingo' | 'reach' | 'notice'
+  notificationType: 'reach' | 'bingo' | 'notice'
+  users?: string[]
+  display?: boolean
 }>()
+const label = computed(() => (notificationType === 'bingo' ? 'ビンゴ' : 'リーチ'))
+const me = useCurrentUserStore()
+const perRow = 5
+const limit = perRow * 2
+const rows = computed(() => {
+  if (users.length <= perRow) return [users]
+  const midpoint = Math.ceil(Math.min(users.length, limit) / 2)
+  return [users.slice(0, midpoint), users.slice(midpoint, limit)]
+})
 </script>
 
 <template>
-  <div class="message">
-    <UserIcon v-if="userId != ''" :user-id="userId" class="icon"></UserIcon>
-    <div
-      class="nakami"
-      :class="{
-        special: userId == '',
-        'special--bingo': notificationType === 'bingo',
-        'special--reach': notificationType === 'reach',
-        'special--notice': notificationType === 'notice',
-      }"
+  <p v-if="!users.length" class="notice">{{ content }}</p>
+  <UModal
+    v-else
+    :title="users.length === 1 ? `${label}した人` : `同時に${label}した人（${users.length}人）`"
+    :portal="display ? '.display-page' : true"
+    :ui="{
+      content: 'room-glass z-50 max-w-sm ring-0',
+      overlay: 'z-40 bg-slate-900/15',
+      header: 'border-white/70',
+      title: 'text-[#193b66]',
+    }"
+  >
+    <button
+      type="button"
+      class="result"
+      :class="[notificationType, { compact: users.length <= 2 }]"
     >
-      {{ content }}
-    </div>
-  </div>
+      <span v-for="(row, index) in rows" :key="index" class="players">
+        <span v-for="user in row" :key="user" class="player" :title="user">
+          <UAvatar
+            :src="'https://q.trap.jp/api/v3/public/icon/' + encodeURIComponent(user)"
+            :alt="user"
+            aria-hidden="true"
+            size="sm"
+          />
+          <span class="name">{{ user }}</span>
+        </span>
+      </span>
+      <span class="summary">
+        <span>{{ users.length > 1 ? users.length + '人が' : '' }}{{ label }}しました！</span>
+        <span v-if="users.length > limit" class="more"
+          >他{{ users.length - limit }}人 <UIcon name="i-lucide-chevron-right" class="size-3"
+        /></span>
+      </span>
+    </button>
+    <template #body>
+      <UserList :users="users" :self="display ? null : me.userId" />
+    </template>
+  </UModal>
 </template>
 
 <style scoped>
-.message {
-  display: flex;
-  align-items: start;
-  gap: 8px;
-  padding-left: 8px;
-  padding-top: 8px;
-  padding-right: 8px;
-}
-.icon {
-  width: 36px;
-  height: 36px;
-  margin-right: 6px;
-  flex-shrink: 0;
-  border-radius: 18px;
-  overflow: hidden;
-}
-.nakami.special {
-  width: 100%;
-  max-width: 100%;
+.notice {
+  padding: 9px 12px;
+  border-radius: 12px;
   text-align: center;
-  border-radius: 10px;
-  font-weight: 600;
-  font-size: 1.4em;
-  line-height: 1;
+  font-size: 14px;
+  font-weight: 700;
+  background: #fff2ce;
+  color: #805211;
 }
-.nakami.special--bingo {
-  background: #3972b8;
-  color: #ffffff;
-  opacity: 0.9;
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border-radius: 12px;
+  background: #e7f1ff;
+  color: #2159a8;
+  cursor: pointer;
+  padding: 10px 8px 8px;
+  font-size: 14px;
+  font-weight: 700;
 }
-.nakami.special--reach {
-  background: #ffffff;
-  color: #185aa9;
-  opacity: 0.9;
+.reach:hover {
+  background: #dceaff;
 }
-.nakami.special--notice {
-  border-color: #f1d529;
-  background: #fff2a8;
-  color: #37506f;
+.bingo {
+  background: #2864c4;
+  color: #e4efff;
 }
-.nakami {
-  max-width: 75%;
-  padding: 10px 14px;
-  background: #ffffff;
-  border-radius: 0 14px 14px 14px;
-  color: #24364d;
-  opacity: 0.9;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+.bingo:hover {
+  background: #2057af;
+}
+.bingo .name {
+  color: #e4efff;
+}
+.bingo .more {
+  background: #ffffff30;
+  color: white;
+}
+.bingo .player > :first-child {
+  box-shadow: 0 0 0 2px #ffffff90;
+}
+.players,
+.summary,
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.players {
+  width: 100%;
+  gap: 3px;
+}
+.player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 1 1 auto;
+  max-width: 80px;
+  min-width: 0;
+}
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #375984;
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 500;
+}
+.summary {
+  gap: 4px;
+}
+.more {
+  font-size: 12px;
+  padding: 2px 5px 2px 8px;
+  background: #ffffffc9;
+  border-radius: 16px;
+}
+.compact {
+  flex-direction: row;
+  justify-content: center;
+  padding-block: 10px 7px;
+  gap: 12px;
+}
+.compact .players {
+  width: auto;
+  max-width: 48%;
+  gap: 8px;
+}
+.compact .player {
+  flex: 0 1 auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .result {
+    transition: background-color 180ms ease-out;
+  }
 }
 </style>

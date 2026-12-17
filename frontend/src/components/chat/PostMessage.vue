@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
+import type { Message } from '@/api/schema'
 import { apiClient } from '@/api/apiClient'
 import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
 
-const { roomId, variant = 'default' } = defineProps<{
-  roomId: string
-  variant?: 'default' | 'light'
-}>()
-
+const { roomId } = defineProps<{ roomId: string }>()
+const emit = defineEmits<{ sent: [message: Message] }>()
+const input = ref<HTMLTextAreaElement>()
 const room = useRoomWebSocketStore()
 const newMessage = ref('')
 const sending = ref(false)
@@ -28,14 +27,17 @@ const post = async () => {
     })
     return
   }
+  input.value?.focus({ preventScroll: true })
+  const content = newMessage.value
   sending.value = true
   try {
     const response = await apiClient.POST('/api/rooms/{roomId}/chats', {
       params: { path: { roomId } },
-      body: { content: newMessage.value },
+      body: { content },
     })
     if (response.error) throw new Error(`HTTP Error: ${response.error}`)
-    newMessage.value = ''
+    if (newMessage.value === content) newMessage.value = ''
+    if (response.data) emit('sent', response.data)
   } catch (error) {
     console.error('Error', error)
     if (room.roomState !== 'finished') {
@@ -58,21 +60,35 @@ const post = async () => {
     <UIcon name="i-lucide-lock-keyhole" aria-hidden="true" class="size-4" />
     ゲームが終了したため送信できません
   </p>
-  <div v-else class="wrapper" :class="{ 'wrapper--light': variant === 'light' }">
-    <div class="newMessage">
-      <input
-        v-model="newMessage"
-        type="text"
-        placeholder="1 文字以上 500 文字以下で入力"
-        @keydown.enter.prevent="post()"
-      />
-    </div>
-    <div class="button" @click="post()">
-      <svg height="30" width="30" view-box="0 0 30 30">
-        <path d="M0 0v12.75l30 2.25-30 2.25v12.75l30-15z"></path>
-      </svg>
-    </div>
-  </div>
+  <form v-else class="composer" @submit.prevent="post">
+    <textarea
+      ref="input"
+      v-model="newMessage"
+      rows="1"
+      placeholder="メッセージを入力"
+      aria-label="メッセージ"
+      enterkeyhint="send"
+      @keydown.enter.exact="
+        (event) => {
+          if (!event.isComposing && event.keyCode !== 229) {
+            event.preventDefault()
+            post()
+          }
+        }
+      "
+    />
+    <span v-if="messageLength >= 450" class="count" :class="{ over: messageLength > 500 }"
+      >{{ messageLength }}/500</span
+    >
+    <UChatPromptSubmit
+      aria-label="送信"
+      icon="i-lucide-arrow-up"
+      :disabled="!canSend"
+      :loading="sending"
+      class="send"
+      @mousedown.prevent
+    />
+  </form>
 </template>
 
 <style scoped>
@@ -89,61 +105,67 @@ const post = async () => {
   font-weight: 600;
 }
 
-.wrapper {
+.composer {
   display: flex;
-  box-sizing: border-box;
-  height: 48px;
-  flex: 0 0 48px;
+  align-items: flex-end;
   gap: 6px;
-  align-items: center;
-  padding: 8px;
-  border-top: 2px solid #cfcfcf;
+  margin: 10px 14px 14px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 25px;
+  background: #f3f6fb;
+  border: 1px solid #dfe6f1;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
 }
-.newMessage {
-  height: 32px;
+.composer:focus-within {
+  background: white;
+  border-color: #719bfd;
+  box-shadow: 0 0 0 3px #245add12;
+}
+textarea {
+  field-sizing: content;
+  resize: none;
+  flex: 1;
   min-width: 0;
-  flex: 1 1 auto;
+  max-height: 120px;
+  line-height: 24px;
+  padding: 7px 0;
+  font-size: 16px;
+  outline: none;
+  color: #192e50;
 }
-.button {
-  display: flex;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  align-items: center;
+textarea::placeholder {
+  color: #64748b;
+  font-size: 14px;
+}
+.count {
+  font: 12px/38px system-ui;
+  color: #526580;
+}
+.over {
+  color: #bf2645;
+}
+.send {
+  width: 38px;
+  height: 38px;
   justify-content: center;
-  cursor: pointer;
+  border-radius: 50%;
+  background: #245add;
+  color: white;
+  transition:
+    background 0.15s,
+    transform 0.15s;
 }
-path {
-  fill: rgb(12, 185, 80);
+.send:enabled:hover {
+  background: #1548bf;
 }
-.newMessage input {
-  box-sizing: border-box;
-  height: 32px;
-  color: #cfcfcf;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 7px;
-  background-color: #272727;
-  font-size: 1em;
-  line-height: 1.5;
+.send:enabled:active {
+  transform: scale(0.92);
 }
-.newMessage input:focus {
-  outline: 1px solid rgb(12, 185, 80);
-}
-
-.wrapper--light {
-  border-top-color: rgb(35 63 105 / 0.1);
-  background: #ffffff;
-}
-
-.wrapper--light .newMessage input {
-  border: 1px solid rgb(35 63 105 / 0.16);
-  background-color: #f8fafc;
-  color: #1f3556;
-}
-
-.wrapper--light .newMessage input::placeholder {
-  color: #8a9ab0;
+.send:disabled {
+  background: #dce4f1;
+  color: #607592;
+  opacity: 1;
 }
 </style>

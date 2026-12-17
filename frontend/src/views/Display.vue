@@ -8,6 +8,7 @@
         :amplitude="0.1"
         :speed="0.1"
       />
+      <div id="display-stats-layer"></div>
       <div class="display-page__stage">
         <div class="display-page__content">
           <div class="display-page__latest-ball">
@@ -34,7 +35,6 @@
           <RoomStatsBar />
         </div>
         <div class="display-page__chat">
-          <div class="display-page__chat-header">Chat</div>
           <ChatContainer
             :key="props.roomCode"
             :room-code="props.roomCode"
@@ -45,6 +45,8 @@
       </div>
       <UButton
         class="display-page__fullscreen-button"
+        :class="{ 'is-idle': cursorIdle }"
+        :aria-label="isFullscreen ? '全画面表示を終了' : '全画面表示にする'"
         color="neutral"
         variant="soft"
         size="xl"
@@ -71,6 +73,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useIdle } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 
 import Iridescence from '@/components/backgrounds/Iridescence.vue'
@@ -92,6 +95,11 @@ const { latestBall, pickedBalls, qrCodeVisible, roomState } = storeToRefs(roomWe
 const props = defineProps<{ roomCode: string }>()
 const displayPageElement = ref<HTMLElement | null>(null)
 const isFullscreen = ref(false)
+const { idle: cursorIdle } = useIdle(450, {
+  events: ['pointermove'],
+  initialState: true,
+  listenForVisibilityChange: false,
+})
 const { displayBallPalette, displayBallText } = usePickRollingEffect()
 const { bottomText, cutinKey, handleCutinComplete, showCutin, topText } = useDisplayEffects()
 useNumberBallFavicon()
@@ -145,6 +153,14 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: -2;
   opacity: 0.6;
+  pointer-events: none;
+}
+
+/* 全画面表示でも抽選盤のクリップや重なり順から独立させる。 */
+#display-stats-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
   pointer-events: none;
 }
 
@@ -209,31 +225,10 @@ onBeforeUnmount(() => {
 }
 
 .display-page__chat {
-  box-sizing: border-box;
   position: relative;
   z-index: 1;
-  display: flex;
   min-width: 0;
   min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 0.5);
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.46);
-  box-shadow: 0 18px 45px rgb(20 55 110 / 0.16);
-  backdrop-filter: blur(14px) saturate(1.25);
-}
-
-.display-page__chat-header {
-  flex: 0 0 auto;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.48);
-  background: rgb(255 255 255 / 0.82);
-  backdrop-filter: blur(10px) saturate(1.2);
-  color: #1f4f8f;
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1;
 }
 
 .display-page__fullscreen-button {
@@ -244,6 +239,21 @@ onBeforeUnmount(() => {
   box-shadow: 0 12px 28px rgb(20 55 110 / 0.16);
   backdrop-filter: blur(12px) saturate(1.2);
   opacity: 0.6;
+  transition:
+    opacity 180ms ease-out,
+    background-color 180ms ease-out;
+}
+
+.display-page__fullscreen-button.is-idle:not(:focus-visible) {
+  opacity: 0.1;
+  transition-duration: 300ms, 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .display-page__fullscreen-button,
+  .display-page__fullscreen-button.is-idle:not(:focus-visible) {
+    transition: none;
+  }
 }
 
 .display-page__waiting-panel {

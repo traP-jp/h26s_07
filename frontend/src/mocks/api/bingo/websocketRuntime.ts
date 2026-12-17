@@ -12,6 +12,7 @@ import {
   scriptForRoom,
 } from './fixtures/index'
 import { chatScrollRoom, quickFinishRoom } from './fixtures/rooms'
+import { crowdRoom, crowdActivity, crowdBalls } from './fixtures/crowd'
 import { mockCards } from './fixtures/websocket'
 
 const scheduledDemoChatRoomIds = new Set<string>()
@@ -132,8 +133,8 @@ function initializedEvent(connection: MockSocketConnection): MockWebSocketEvent 
         pickedBalls?: number[]
       }
     | undefined
-  const pickedBalls =
-    latestPickBody?.pickedBalls ?? (room.state === 'waiting' ? [] : initialPickedBalls)
+  const startingBalls = room.roomId === crowdRoom.roomId ? crowdBalls : initialPickedBalls
+  const pickedBalls = latestPickBody?.pickedBalls ?? (room.state === 'waiting' ? [] : startingBalls)
 
   if (connection.mode === 'participant') {
     const participantIndex = room.participants.findIndex(
@@ -185,12 +186,16 @@ function scheduleScript(
       if (event.type === 'PickFinished') {
         const body = event.body as { newActivityLog: ActivityLogEntry[] }
         const knownIds = new Set(activityLogIdsByConnection.get(connection) ?? [])
+        // ライブチャットと同じ時計を使い、同じ抽選の通知は同時刻にする。
+        const createdAt = new Date().toISOString()
         const newActivityLog = orderedActivityLog(
-          body.newActivityLog.filter((entry) => {
-            if (knownIds.has(entry.id)) return false
-            knownIds.add(entry.id)
-            return true
-          }),
+          body.newActivityLog
+            .filter((entry) => {
+              if (knownIds.has(entry.id)) return false
+              knownIds.add(entry.id)
+              return true
+            })
+            .map((entry) => ({ ...entry, createdAt })),
         )
         const connectionEvent = eventForConnection(connection, {
           ...event,
@@ -198,7 +203,7 @@ function scheduleScript(
         })
         const delivered = sendEventToConnection(connection, connectionEvent)
         if (!delivered) return
-        appendActivityLog(connection.roomId, body.newActivityLog)
+        appendActivityLog(connection.roomId, newActivityLog)
         activityLogIdsByConnection.set(connection, knownIds)
         latestPickByConnection.set(key, connectionEvent)
         pickStateByConnection.set(key, 'idle')
@@ -245,8 +250,28 @@ export function startMockRoomWebSocket(connection: MockSocketConnection): void {
   const room = roomByPathParam(connection.roomId)
   const event = initializedEvent(connection)
   const body = event.body as { activityLog: ActivityLogEntry[]; card?: Card }
+  const isCrowdRoom = room.roomId === crowdRoom.roomId
+  if (isCrowdRoom) {
+    body.activityLog = [...crowdActivity]
+  } else if (new URLSearchParams(location.search).get('reach') === 'all') {
+    const createdAt = new Date().toISOString()
+    const pickBall = initialPickedBalls.at(-1)!
+    body.activityLog = [
+      ...body.activityLog,
+      ...room.participants.map(({ user }) => ({
+        id: `reach-${pickBall}-${user.userId}`,
+        kind: 'reach' as const,
+        pickBall,
+        user,
+        createdAt,
+      })),
+    ]
+  }
   activityLogIdsByConnection.set(connection, new Set(body.activityLog.map((entry) => entry.id)))
   sendEventToConnection(connection, event)
+
+  // 一覧を確認する間、デモ投稿で通知が流れないようにする。
+  if (isCrowdRoom) return
 
   if (room.roomId === quickFinishRoom.roomId) {
     window.setTimeout(() => {
