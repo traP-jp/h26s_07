@@ -23,6 +23,24 @@ export const chatScrollRoom: Room = {
   updatedAt: '2026-06-28T11:04:00.000Z',
 }
 
+export const quickFinishRoom: Room = {
+  roomId: '00000000-0000-4000-8000-000000000013',
+  roomCode: '333333',
+  state: 'playing',
+  pickState: 'idle',
+  qrCodeVisible: false,
+  participants: [{ user: { userId: 'mumumu' }, joinedAt: '2026-06-28T12:01:00.000Z' }],
+  bingoSummaries: [],
+  reachSummaries: [],
+  settings: {
+    name: 'すぐ終了するビンゴ',
+    description: '参加者画面またはディスプレイを開いて5秒後にゲームが終了します。',
+    admins: [{ userId: 'mumumu' }],
+  },
+  createdAt: '2026-06-28T12:00:00.000Z',
+  updatedAt: '2026-06-28T12:01:00.000Z',
+}
+
 export const mockRooms: Room[] = [
   {
     roomId: '00000000-0000-4000-8000-000000000011',
@@ -463,5 +481,6 @@ export const mockRooms: Room[] = [
     updatedAt: '2026-06-27T19:01:00.000Z',
   },
   chatScrollRoom,
+  quickFinishRoom,
 ]
 export const fallbackRoom = mockRooms[0] as Room

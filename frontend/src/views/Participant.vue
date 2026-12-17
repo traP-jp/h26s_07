@@ -108,13 +108,22 @@ function stopBingoFireworks(dispose = false) {
         <p class="participant-room__waiting-title">ゲームはまだ始まっていません</p>
         <p class="participant-room__waiting-text">開始されるまでお待ちください</p>
       </div>
-      <BingoCardPaper
-        v-else
-        class="participant-room__bingo-card"
-        :card="card"
-        :card-changes="latestCardChanges"
-        :placeholder="card === null"
-      />
+      <template v-else>
+        <p role="status" class="participant-room__finished">
+          <span
+            v-if="roomState === 'finished'"
+            class="block transition-opacity duration-500 ease-out starting:opacity-0"
+          >
+            ゲームが終了しました
+          </span>
+        </p>
+        <BingoCardPaper
+          class="participant-room__bingo-card"
+          :card="card"
+          :card-changes="latestCardChanges"
+          :placeholder="card === null"
+        />
+      </template>
     </div>
     <ChatContainer
       v-if="roomCode"
@@ -144,10 +153,20 @@ function stopBingoFireworks(dispose = false) {
 
 .participant-room__card {
   display: flex;
+  flex-direction: column;
   flex: 1;
   align-items: center;
   justify-content: center;
   container-type: size;
+}
+
+.participant-room__finished {
+  min-height: 1lh;
+  margin-bottom: 3cqh;
+  color: #173f75;
+  font-size: clamp(18px, 6cqw, 32px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
 }
 
 .participant-room__bingo-card {
