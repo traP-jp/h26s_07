@@ -8,7 +8,7 @@ import { useRoute } from 'vue-router'
 import type { RoomCode } from '@/api/schema'
 import { useRoomConnection } from '@/composables/useRoomConnection'
 import { storeToRefs } from 'pinia'
-import { createTimeline } from 'animejs'
+import { createTimeline, stagger } from 'animejs'
 import confetti from 'canvas-confetti'
 import { Fireworks } from 'fireworks-js'
 
@@ -19,8 +19,11 @@ const { roomState, card, latestCardChanges } = storeToRefs(roomWebSocketStore)
 const { joinError: errorMessage } = storeToRefs(roomWebSocketStore)
 
 const fireworksOverlay = ref<HTMLElement | null>(null)
+const confettiCanvas = ref<HTMLCanvasElement | null>(null)
+let fireConfetti: ReturnType<typeof confetti.create> | undefined
 const cardElement = ref<HTMLElement | null>(null)
-const winId = ref(0)
+const backdrop = ref<HTMLElement | null>(null)
+const winLabel = ref<HTMLElement | null>(null)
 let celebration: ReturnType<typeof createTimeline> | undefined
 let fireworks: Fireworks | undefined
 const isGameWaiting = computed(() => roomState.value === 'waiting')
@@ -32,30 +35,43 @@ onBeforeUnmount(stopCelebration)
 watch(
   () => latestCardChanges.value?.newBingoLines,
   (newBingoLines) => {
-    if (!newBingoLines?.length) return
+    if (!newBingoLines?.length || !backdrop.value || !winLabel.value) return
 
     stopCelebration()
-    winId.value = card.value?.bingoLines.length ?? 0
     playBingoFireworks()
     celebration = createTimeline()
+      .add(backdrop.value, { opacity: [0, 1], duration: 220 }, 380)
       .call(() => fireworks?.launch(9), 420)
+      .add(
+        winLabel.value.querySelectorAll('span'),
+        {
+          scale: [2.2, 1],
+          opacity: [0, 1],
+          duration: 320,
+          ease: 'outBack(2)',
+          delay: stagger(35, { from: 'center' }),
+        },
+        625,
+      )
       .call(() => launchConfetti(76), 630)
       .call(() => fireworks?.launch(6), 940)
       .call(() => launchConfetti(76), 1180)
       .call(() => fireworks?.launch(5), 1680)
       .call(() => launchConfetti(48), 1960)
+      .add([winLabel.value, backdrop.value], { opacity: 0, duration: 300 }, 2170)
       .call(() => fireworks?.stop(true), 3600)
   },
 )
 
 function launchConfetti(particleCount: number) {
-  if (!cardElement.value) return
+  if (!cardElement.value || !confettiCanvas.value) return
+  fireConfetti ??= confetti.create(confettiCanvas.value, { resize: true })
   const { left, top, width, height } = cardElement.value.getBoundingClientRect()
   const center = (left + width / 2) / window.innerWidth
   const offset = Math.min(0.46, (width / window.innerWidth) * 0.56)
 
   for (const side of [-1, 1]) {
-    void confetti({
+    void fireConfetti({
       particleCount,
       angle: 90 + side * 44,
       spread: 58,
@@ -67,7 +83,6 @@ function launchConfetti(particleCount: number) {
         x: center + side * offset,
         y: (top + height / 2) / window.innerHeight + 0.16,
       },
-      zIndex: 32,
       colors: ['#ff4267', '#29bded', '#ffa700', '#9357ee', '#37cb93'],
     })
   }
@@ -115,8 +130,8 @@ function playBingoFireworks() {
 }
 
 function stopCelebration() {
-  celebration?.cancel()
-  confetti.reset()
+  celebration?.revert()
+  fireConfetti?.reset()
   fireworks?.stop(true)
   fireworks = undefined
 }
@@ -142,14 +157,8 @@ function stopCelebration() {
           <span v-else-if="latestCardChanges?.newBingoLines.length" class="sr-only">ビンゴ！</span>
         </p>
         <div ref="cardElement" class="participant-room__bingo-card">
-          <div
-            v-if="winId"
-            :key="winId"
-            class="bingo-celebration"
-            aria-hidden="true"
-            @animationend.self="winId = 0"
-          >
-            <span class="bingo-celebration__text">BINGO!!</span>
+          <div ref="winLabel" class="bingo-celebration" aria-hidden="true">
+            <span v-for="letter in 'BINGO'" :key="letter">{{ letter }}</span>
           </div>
           <BingoCardPaper
             :card="card"
@@ -167,6 +176,8 @@ function stopCelebration() {
       variant="participant"
     />
 
+    <div ref="backdrop" class="bingo-backdrop" aria-hidden="true"></div>
+    <canvas ref="confettiCanvas" class="bingo-confetti" aria-hidden="true"></canvas>
     <div ref="fireworksOverlay" class="participant-room__fireworks"></div>
   </div>
 </template>
@@ -203,63 +214,41 @@ function stopCelebration() {
   letter-spacing: 0.04em;
 }
 
+.bingo-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bingo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  opacity: 0;
+  background: rgb(28 16 33 / 46%);
+  pointer-events: none;
+}
+
 .bingo-celebration {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  inset: 0;
   z-index: 33;
-  display: grid;
-  width: 81%;
-  aspect-ratio: 1 / 0.58;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
-  transform: translate(-50%, -50%);
-  animation: celebration-pop 1800ms ease-out 480ms both;
-}
-
-.bingo-celebration__text {
-  position: relative;
-  z-index: 2;
-  padding: 2.1cqw 3.8cqw;
-  border-radius: 3.4cqw;
-  background: rgb(255 255 255 / 0.84);
-  box-shadow: 0 10px 28px rgb(255 154 209 / 0.24);
-  color: #f06fb1;
-  font-size: clamp(30px, 10.5cqw, 72px);
-  font-weight: 950;
+  color: #ffdb4d;
+  font-size: 21cqw;
+  font-weight: 900;
   line-height: 1;
-  text-shadow:
-    0 2px 0 #ffffff,
-    0 0 18px rgb(255 214 239 / 0.9);
-  animation: bingo-text-bounce 1500ms ease-out 480ms both;
+  text-shadow: 0 0.04em 0.16em rgb(0 0 0 / 55%);
 }
 
-@keyframes celebration-pop {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.88);
-  }
-  12%,
-  76% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.02);
-  }
-}
-
-@keyframes bingo-text-bounce {
-  0% {
-    transform: scale(0.7) rotate(-2deg);
-  }
-  26% {
-    transform: scale(1.06) rotate(1deg);
-  }
-  48%,
-  100% {
-    transform: scale(1) rotate(0);
-  }
+.bingo-celebration span {
+  opacity: 0;
 }
 
 .participant-room__bingo-card {
