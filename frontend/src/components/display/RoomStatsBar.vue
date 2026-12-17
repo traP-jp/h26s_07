@@ -121,6 +121,9 @@ const stats = computed(() => [
   min-width: 62px;
   color: #1f4f8f;
   line-height: 1;
+  transition:
+    background-color 220ms ease-out,
+    box-shadow 220ms ease-out;
 }
 
 .room-stats-bar__label,
@@ -148,12 +151,5 @@ const stats = computed(() => [
 
 .room-stats-bar__unit {
   font-size: 0.68em;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .room-stats-bar__item {
-    transition:
-      background-color 220ms ease-out,
-      box-shadow 220ms ease-out;
-  }
 }
 </style>
