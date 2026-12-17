@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ConnectionBadge from '@/components/common/ConnectionBadge.vue'
 import BingoCardPaper from '@/components/bingo/BingoCardPaper.vue'
 import ChatContainer from '@/components/chat/ChatContainer.vue'
@@ -8,6 +8,8 @@ import { useRoute } from 'vue-router'
 import type { RoomCode } from '@/api/schema'
 import { useRoomConnection } from '@/composables/useRoomConnection'
 import { storeToRefs } from 'pinia'
+import { createTimeline, stagger } from 'animejs'
+import confetti from 'canvas-confetti'
 import { Fireworks } from 'fireworks-js'
 
 const route = useRoute()
@@ -17,30 +19,77 @@ const { roomState, card, latestCardChanges } = storeToRefs(roomWebSocketStore)
 const { joinError: errorMessage } = storeToRefs(roomWebSocketStore)
 
 const fireworksOverlay = ref<HTMLElement | null>(null)
+const confettiCanvas = ref<HTMLCanvasElement | null>(null)
+let fireConfetti: ReturnType<typeof confetti.create> | undefined
+const cardElement = ref<HTMLElement | null>(null)
+const backdrop = ref<HTMLElement | null>(null)
+const winLabel = ref<HTMLElement | null>(null)
+let celebration: ReturnType<typeof createTimeline> | undefined
 let fireworks: Fireworks | undefined
-let fireworksStopTimer: ReturnType<typeof setTimeout> | undefined
 const isGameWaiting = computed(() => roomState.value === 'waiting')
 
 useRoomConnection(roomCode, { mode: 'participant', join: true })
 
-onBeforeUnmount(() => {
-  stopBingoFireworks(true)
-})
+onBeforeUnmount(stopCelebration)
 
 watch(
   () => latestCardChanges.value?.newBingoLines,
-  async (newBingoLines) => {
-    if (!newBingoLines?.length) return
+  (newBingoLines) => {
+    if (!newBingoLines?.length || !backdrop.value || !winLabel.value) return
 
-    await nextTick()
+    stopCelebration()
     playBingoFireworks()
+    celebration = createTimeline()
+      .add(backdrop.value, { opacity: [0, 1], duration: 220 }, 380)
+      .call(() => fireworks?.launch(9), 420)
+      .add(
+        winLabel.value.querySelectorAll('span'),
+        {
+          scale: [2.2, 1],
+          opacity: [0, 1],
+          duration: 320,
+          ease: 'outBack(2)',
+          delay: stagger(35, { from: 'center' }),
+        },
+        625,
+      )
+      .call(() => launchConfetti(76), 630)
+      .call(() => fireworks?.launch(6), 940)
+      .call(() => launchConfetti(76), 1180)
+      .call(() => fireworks?.launch(5), 1680)
+      .call(() => launchConfetti(48), 1960)
+      .add([winLabel.value, backdrop.value], { opacity: 0, duration: 300 }, 2170)
+      .call(() => fireworks?.stop(true), 3600)
   },
 )
 
+function launchConfetti(particleCount: number) {
+  if (!cardElement.value || !confettiCanvas.value) return
+  fireConfetti ??= confetti.create(confettiCanvas.value, { resize: true })
+  const { left, top, width, height } = cardElement.value.getBoundingClientRect()
+  const center = (left + width / 2) / window.innerWidth
+  const offset = Math.min(0.46, (width / window.innerWidth) * 0.56)
+
+  for (const side of [-1, 1]) {
+    void fireConfetti({
+      particleCount,
+      angle: 90 + side * 44,
+      spread: 58,
+      gravity: 1.18,
+      ticks: 145,
+      scalar: 0.95,
+      startVelocity: window.innerWidth < 550 ? 34 : 45,
+      origin: {
+        x: center + side * offset,
+        y: (top + height / 2) / window.innerHeight + 0.16,
+      },
+      colors: ['#ff4267', '#29bded', '#ffa700', '#9357ee', '#37cb93'],
+    })
+  }
+}
+
 function playBingoFireworks() {
   if (!fireworksOverlay.value) return
-
-  stopBingoFireworks(true)
 
   fireworks = new Fireworks(fireworksOverlay.value, {
     autoresize: true,
@@ -78,23 +127,12 @@ function playBingoFireworks() {
 
   fireworks.start()
   fireworks.launch(12)
-
-  fireworksStopTimer = setTimeout(() => {
-    fireworks?.launch(9)
-    fireworksStopTimer = setTimeout(() => {
-      fireworks?.launch(6)
-      fireworksStopTimer = setTimeout(() => stopBingoFireworks(), 1900)
-    }, 520)
-  }, 420)
 }
 
-function stopBingoFireworks(dispose = false) {
-  if (fireworksStopTimer) {
-    clearTimeout(fireworksStopTimer)
-    fireworksStopTimer = undefined
-  }
-
-  fireworks?.stop(dispose)
+function stopCelebration() {
+  celebration?.revert()
+  fireConfetti?.reset()
+  fireworks?.stop(true)
   fireworks = undefined
 }
 </script>
@@ -109,20 +147,25 @@ function stopBingoFireworks(dispose = false) {
         <p class="participant-room__waiting-text">開始されるまでお待ちください</p>
       </div>
       <template v-else>
-        <p role="status" class="participant-room__finished">
+        <p role="status" class="participant-room__status">
           <span
             v-if="roomState === 'finished'"
             class="block transition-opacity duration-500 ease-out starting:opacity-0"
           >
             ゲームが終了しました
           </span>
+          <span v-else-if="latestCardChanges?.newBingoLines.length" class="sr-only">ビンゴ！</span>
         </p>
-        <BingoCardPaper
-          class="participant-room__bingo-card"
-          :card="card"
-          :card-changes="latestCardChanges"
-          :placeholder="card === null"
-        />
+        <div ref="cardElement" class="participant-room__bingo-card">
+          <div ref="winLabel" class="bingo-celebration" aria-hidden="true">
+            <span v-for="letter in 'BINGO'" :key="letter">{{ letter }}</span>
+          </div>
+          <BingoCardPaper
+            :card="card"
+            :card-changes="latestCardChanges"
+            :placeholder="card === null"
+          />
+        </div>
       </template>
     </div>
     <ChatContainer
@@ -133,6 +176,8 @@ function stopBingoFireworks(dispose = false) {
       variant="participant"
     />
 
+    <div ref="backdrop" class="bingo-backdrop" aria-hidden="true"></div>
+    <canvas ref="confettiCanvas" class="bingo-confetti" aria-hidden="true"></canvas>
     <div ref="fireworksOverlay" class="participant-room__fireworks"></div>
   </div>
 </template>
@@ -160,7 +205,7 @@ function stopBingoFireworks(dispose = false) {
   container-type: size;
 }
 
-.participant-room__finished {
+.participant-room__status {
   min-height: 1lh;
   margin-bottom: 3cqh;
   color: #173f75;
@@ -169,8 +214,47 @@ function stopBingoFireworks(dispose = false) {
   letter-spacing: 0.04em;
 }
 
+.bingo-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bingo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  opacity: 0;
+  background: rgb(28 16 33 / 46%);
+  pointer-events: none;
+}
+
+.bingo-celebration {
+  position: absolute;
+  inset: 0;
+  z-index: 33;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: #ffdb4d;
+  font-size: 21cqw;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 0.04em 0.16em rgb(0 0 0 / 55%);
+}
+
+.bingo-celebration span {
+  opacity: 0;
+}
+
 .participant-room__bingo-card {
-  width: min(85cqw, 80cqh);
+  position: relative;
+  container-type: inline-size;
+  width: min(85cqw, 72cqh);
 }
 
 .participant-room__chat {

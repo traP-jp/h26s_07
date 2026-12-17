@@ -1,6 +1,12 @@
-import type { Card, Message, PickedBall, WebSocketEventType } from '@/api/schema'
+import type {
+  Card,
+  ParticipantPickFinishedBody,
+  Message,
+  PickedBall,
+  WebSocketEventType,
+} from '@/api/schema'
 import type { MockSocketConnection } from '../core'
-import { chatScrollRoom, fallbackRoom, mockRooms } from './rooms'
+import { cardDemoRoom, chatScrollRoom, fallbackRoom, mockRooms } from './rooms'
 
 export const initialPickedBalls: PickedBall[] = [4, 18, 33]
 export const demoBingoLine = [1, 6, 11, 16, 21]
@@ -111,31 +117,31 @@ export const mockCards: Card[] = [
     ownerUserId: 'demo',
     cells: [
       { index: 0, number: 1, displayText: '1', cellState: 'closed' },
-      { index: 1, number: 16, displayText: '16', cellState: 'closed' },
+      { index: 1, number: 16, displayText: '16', cellState: 'reach' },
       { index: 2, number: 31, displayText: '31', cellState: 'closed' },
       { index: 3, number: 46, displayText: '46', cellState: 'closed' },
       { index: 4, number: 61, displayText: '61', cellState: 'closed' },
 
       { index: 5, number: 2, displayText: '2', cellState: 'closed' },
-      { index: 6, number: 17, displayText: '17', cellState: 'reach' },
+      { index: 6, number: 17, displayText: '17', cellState: 'open' },
       { index: 7, number: 32, displayText: '32', cellState: 'closed' },
       { index: 8, number: 47, displayText: '47', cellState: 'closed' },
       { index: 9, number: 62, displayText: '62', cellState: 'closed' },
 
       { index: 10, number: 3, displayText: '3', cellState: 'closed' },
-      { index: 11, number: 18, displayText: '18', cellState: 'reach' },
+      { index: 11, number: 18, displayText: '18', cellState: 'open' },
       { index: 12, number: null, displayText: 'FREE', cellState: 'open' },
       { index: 13, number: 48, displayText: '48', cellState: 'closed' },
       { index: 14, number: 63, displayText: '63', cellState: 'closed' },
 
       { index: 15, number: 4, displayText: '4', cellState: 'closed' },
-      { index: 16, number: 19, displayText: '19', cellState: 'reach' },
+      { index: 16, number: 19, displayText: '19', cellState: 'open' },
       { index: 17, number: 34, displayText: '34', cellState: 'closed' },
       { index: 18, number: 49, displayText: '49', cellState: 'closed' },
       { index: 19, number: 64, displayText: '64', cellState: 'closed' },
 
       { index: 20, number: 5, displayText: '5', cellState: 'closed' },
-      { index: 21, number: 20, displayText: '20', cellState: 'reach' },
+      { index: 21, number: 20, displayText: '20', cellState: 'open' },
       { index: 22, number: 35, displayText: '35', cellState: 'closed' },
       { index: 23, number: 50, displayText: '50', cellState: 'closed' },
       { index: 24, number: 65, displayText: '65', cellState: 'closed' },
@@ -199,7 +205,8 @@ const emptyCardChanges = {
   newBingoLines: [],
 }
 
-const pickSnapshots = [
+type PickSnapshot = Omit<ParticipantPickFinishedBody, 'pickState'>
+const pickSnapshots: PickSnapshot[] = [
   {
     pickedBall: 17,
     pickedBalls: [...initialPickedBalls, 17],
@@ -330,7 +337,7 @@ const pickSnapshots = [
 
 const lastPickSnapshot = pickSnapshots[3]!
 
-const pickFinishedEvent = (snapshot: (typeof pickSnapshots)[number]): ModeWebSocketEvent => ({
+const pickFinishedEvent = (snapshot: PickSnapshot): ModeWebSocketEvent => ({
   participant: {
     type: 'PickFinished',
     body: {
@@ -454,7 +461,88 @@ export const finishedWebSocketScript: MockRoomWebSocketScript = {
   ],
 }
 
+const diagonal = [0, 6, 12, 18, 24]
+const demoNumbers = [
+  3,
+  7,
+  8,
+  11,
+  15,
+  16,
+  22,
+  23,
+  26,
+  29,
+  32,
+  36,
+  null,
+  41,
+  45,
+  46,
+  51,
+  54,
+  56,
+  59,
+  61,
+  64,
+  68,
+  71,
+  75,
+]
+export const cardDemoBalls = [3, 7, 36, 56, 64]
+
+function demoCard(picked: number[], reachLines: number[][], bingoLines: number[][]): Card {
+  return {
+    cardId: '00000000-0000-4000-8000-000000000205',
+    cardNumber: '5'.repeat(36),
+    ownerUserId: 'mumumu',
+    cells: demoNumbers.map((number, index) => ({
+      index,
+      number,
+      displayText: number === null ? 'FREE' : String(number),
+      cellState: bingoLines.some((line) => line.includes(index))
+        ? 'bingo'
+        : number === null || picked.includes(number)
+          ? 'open'
+          : reachLines.some((line) => line.includes(index))
+            ? 'reach'
+            : 'closed',
+    })),
+    reachLines,
+    bingoLines,
+  }
+}
+
+export const initialDemoCard = demoCard(cardDemoBalls, [], [])
+const demoDraws = [51, 75, 22]
+const cardDemoScript: MockRoomWebSocketScript = { onConnect: [] }
+demoDraws.forEach((pickedBall, index) => {
+  const pickedBalls = [...cardDemoBalls, ...demoDraws.slice(0, index + 1)]
+  const lines = [demoBingoLine, diagonal]
+  const bingo = index === 2
+  const card = demoCard(pickedBalls, bingo ? [] : lines.slice(0, index + 1), bingo ? lines : [])
+  const delayMs = 2000 + index * 4000
+  cardDemoScript.onConnect.push(
+    { delayMs: delayMs - 700, event: pickStartedEvent },
+    {
+      delayMs,
+      event: pickFinishedEvent({
+        pickedBall,
+        pickedBalls,
+        card,
+        cardChanges: {
+          openedCellIndices: [demoNumbers.indexOf(pickedBall)],
+          newReachLines: lines.slice(index, index + 1),
+          newBingoLines: card.bingoLines,
+        },
+        newActivityLog: [],
+      }),
+    },
+  )
+})
+
 export const roomWebSocketScripts: Record<string, MockRoomWebSocketScript> = {
+  [cardDemoRoom.roomCode]: cardDemoScript,
   '111111': waitingWebSocketScript,
   '123456': waitingWebSocketScript,
   '234567': playingWebSocketScript,

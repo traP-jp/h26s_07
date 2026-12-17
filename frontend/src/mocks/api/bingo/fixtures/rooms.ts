@@ -42,6 +42,18 @@ export const quickFinishRoom: Room = {
   updatedAt: '2026-06-28T12:01:00.000Z',
 }
 
+export const cardDemoRoom: Room = {
+  ...quickFinishRoom,
+  roomId: '00000000-0000-4000-8000-000000000015',
+  roomCode: '555555',
+  settings: {
+    name: 'リーチ・ビンゴ演出デモ',
+    description:
+      '参加すると横と斜めのリーチから2列同時ビンゴまで自動で進みます。再読み込みで再生できます。',
+    admins: [{ userId: 'mumumu' }],
+  },
+}
+
 export const mockRooms: Room[] = [
   {
     roomId: '00000000-0000-4000-8000-000000000011',
@@ -488,5 +500,6 @@ export const mockRooms: Room[] = [
   crowdRoom,
   chatScrollRoom,
   quickFinishRoom,
+  cardDemoRoom,
 ]
 export const fallbackRoom = mockRooms[0] as Room

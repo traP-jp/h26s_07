@@ -11,9 +11,9 @@ import {
   roomByPathParam,
   scriptForRoom,
 } from './fixtures/index'
-import { chatScrollRoom, quickFinishRoom } from './fixtures/rooms'
+import { cardDemoRoom, chatScrollRoom, quickFinishRoom } from './fixtures/rooms'
 import { crowdRoom, crowdActivity, crowdBalls } from './fixtures/crowd'
-import { mockCards } from './fixtures/websocket'
+import { cardDemoBalls, initialDemoCard, mockCards } from './fixtures/websocket'
 
 const scheduledDemoChatRoomIds = new Set<string>()
 const activityLogsByRoom = new Map<string, ActivityLogEntry[]>()
@@ -133,7 +133,12 @@ function initializedEvent(connection: MockSocketConnection): MockWebSocketEvent 
         pickedBalls?: number[]
       }
     | undefined
-  const startingBalls = room.roomId === crowdRoom.roomId ? crowdBalls : initialPickedBalls
+  const isCardDemo = room.roomId === cardDemoRoom.roomId
+  const startingBalls = isCardDemo
+    ? cardDemoBalls
+    : room.roomId === crowdRoom.roomId
+      ? crowdBalls
+      : initialPickedBalls
   const pickedBalls = latestPickBody?.pickedBalls ?? (room.state === 'waiting' ? [] : startingBalls)
 
   if (connection.mode === 'participant') {
@@ -144,7 +149,11 @@ function initializedEvent(connection: MockSocketConnection): MockWebSocketEvent 
       room.state === 'waiting' || participantIndex < 0
         ? undefined
         : (latestPickBody?.card ??
-          participantCard(connection, mockCards[participantIndex % mockCards.length]!, pickedBalls))
+          participantCard(
+            connection,
+            isCardDemo ? initialDemoCard : mockCards[participantIndex % mockCards.length]!,
+            pickedBalls,
+          ))
 
     return {
       type: 'Initialized',
@@ -283,7 +292,7 @@ export function startMockRoomWebSocket(connection: MockSocketConnection): void {
     return
   }
 
-  scheduleDemoChatMessages(connection)
+  if (room.roomId !== cardDemoRoom.roomId) scheduleDemoChatMessages(connection)
 
   if (room.state !== 'waiting' || connection.mode === 'display') {
     scheduleScript(connection, scriptForRoom(room).onConnect)
