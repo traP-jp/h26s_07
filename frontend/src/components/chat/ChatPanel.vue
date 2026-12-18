@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useChatScroll } from './useChatScroll'
 import type { Message, RoomId } from '@/api/schema'
 import ChatPost from './ChatPost.vue'
@@ -17,17 +17,108 @@ const { messages, roomId, drawer, display } = defineProps<{
   display?: boolean
 }>()
 const emit = defineEmits<{ close: []; sent: [message: Message] }>()
-const { log, rows, arrivedState, latest } = useChatScroll(() => messages)
+const { log, rows, arrivedState, latest, reducedMotion } = useChatScroll(() => messages)
 
-async function sent(message: Message) {
+const panel = ref<HTMLElement>()
+let clearFlight: (() => void) | undefined
+
+// 途中で別の投稿が届いたら、実際の吹き出しに戻して履歴と一緒に動かす。
+watch(
+  () => messages.at(-1)?.messageId,
+  () => clearFlight?.(),
+)
+
+async function sent(message: Message, origin?: DOMRect) {
   emit('sent', message)
   await nextTick()
   latest()
+  // useChatScroll が新着分の移動を設定してから残りの距離を測る。
+  await nextTick()
+  if (!origin || !panel.value || !rows.value || reducedMotion.value === 'reduce') return
+  const bubble = rows.value.querySelector<HTMLElement>(
+    `[data-message-id="${CSS.escape(message.messageId)}"]`,
+  )
+  if (!bubble) return
+
+  // 履歴のスクロール領域をまたぐ間だけ、吹き出しのコピーをパネル上で動かす。
+  clearFlight?.()
+  const reveal = panel.value.querySelector('form')?.animate(
+    [
+      { opacity: 0, transform: 'translateY(4px)' },
+      { opacity: 1, transform: 'none' },
+    ],
+    { delay: 90, duration: 220, easing: 'ease-out', fill: 'backwards' },
+  )
+  const container = panel.value.getBoundingClientRect()
+  const target = bubble.getBoundingClientRect()
+  // 新着時に履歴全体が上がる分を除き、移動後の位置に着地させる。
+  const transform = getComputedStyle(rows.value).transform
+  const shift = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
+  // WebSocket が先に届いた場合も、現在位置から吹き出しに少し先行して場所を空ける。
+  if (shift > 0) {
+    for (const animation of rows.value.getAnimations()) animation.cancel()
+    rows.value.animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], {
+      duration: 250,
+      easing: 'cubic-bezier(.25,.5,.32,1)',
+    })
+  }
+  const copy = bubble.cloneNode(true) as HTMLElement
+  copy.removeAttribute('data-message-id')
+  copy.setAttribute('aria-hidden', 'true')
+  Object.assign(copy.style, {
+    position: 'absolute',
+    pointerEvents: 'none',
+    overflow: 'hidden',
+    left: `${target.left - container.left - panel.value.clientLeft}px`,
+    top: `${target.top - shift - container.top - panel.value.clientTop}px`,
+    width: `${target.width}px`,
+    height: `${target.height}px`,
+  })
+  panel.value.append(copy)
+  const travel = 250
+  const duration = travel + 70
+  const easing = 'cubic-bezier(.28,.38,.32,1)'
+  const hidden = bubble.animate({ opacity: [0, 0] }, duration)
+  copy.animate(
+    [
+      {
+        width: `${origin.width}px`,
+        height: `${origin.height}px`,
+        borderRadius: '25px',
+        backgroundColor: 'white',
+        boxShadow: 'inset 0 0 0 1px #719bfd, 0 0 0 3px #245add12',
+        padding: '13px 50px 13px 17px',
+        fontSize: '16px',
+      },
+      {},
+    ],
+    { duration: travel, easing },
+  )
+  const copyAnimation = copy.animate(
+    [
+      {
+        transform: `translate(${origin.left - target.left}px, ${origin.top - target.top + shift}px)`,
+        easing,
+      },
+      { transform: 'translateY(-1px)', offset: travel / duration, easing: 'ease-in-out' },
+      { transform: 'none' },
+    ],
+    duration,
+  )
+  clearFlight = () => {
+    copyAnimation.onfinish = null
+    copyAnimation.cancel()
+    copy.remove()
+    reveal?.cancel()
+    hidden.cancel()
+    clearFlight = undefined
+  }
+  copyAnimation.onfinish = clearFlight
 }
 </script>
 
 <template>
-  <section class="conversation" :class="{ drawer, display }">
+  <section ref="panel" class="conversation" :class="{ drawer, display }">
     <header>
       <h2>チャット</h2>
       <UButton
@@ -69,6 +160,7 @@ async function sent(message: Message) {
 
 <style scoped>
 .conversation {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;

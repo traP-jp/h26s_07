@@ -18,7 +18,7 @@ defineProps<{ message: Message }>()
         <strong>{{ message.author.userId }}</strong
         ><time :datetime="message.createdAt">{{ time.format(new Date(message.createdAt)) }}</time>
       </div>
-      <p>{{ message.content }}</p>
+      <p class="bubble" :data-message-id="message.messageId">{{ message.content }}</p>
     </div>
   </article>
 </template>
@@ -54,7 +54,8 @@ time {
   font: 11px/1.4 system-ui;
   font-variant-numeric: tabular-nums;
 }
-article p {
+.bubble {
+  overflow-wrap: anywhere;
   color: #162d4e;
   padding: 8px 13px;
   border-radius: 4px 17px 17px;
