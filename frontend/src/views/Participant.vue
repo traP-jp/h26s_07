@@ -11,7 +11,6 @@ import { useRoute } from 'vue-router'
 import type { RoomCode } from '@/api/schema'
 import { useRoomConnection } from '@/composables/useRoomConnection'
 import { storeToRefs } from 'pinia'
-import { createTimeline, stagger } from 'animejs'
 import confetti from 'canvas-confetti'
 import { Fireworks } from 'fireworks-js'
 
@@ -52,19 +51,15 @@ const recentBalls = computed(() =>
 const latestBall = computed(() => recentBalls.value.at(-1))
 const { joinError: errorMessage } = storeToRefs(roomWebSocketStore)
 
-const fireworksOverlay = ref<HTMLElement | null>(null)
+const fireworksLayer = ref<HTMLElement>()
 const confettiCanvas = ref<HTMLCanvasElement | null>(null)
 let fireConfetti: ReturnType<typeof confetti.create> | undefined
 const cardElement = ref<HTMLElement | null>(null)
-const backdrop = ref<HTMLElement | null>(null)
-const winLabel = ref<HTMLElement | null>(null)
-let celebration: ReturnType<typeof createTimeline> | undefined
-let fireworks: Fireworks | undefined
 const isGameWaiting = computed(() => roomState.value === 'waiting')
 
 useRoomConnection(roomCode, { mode: 'participant', join: true })
 
-onBeforeUnmount(stopCelebration)
+onBeforeUnmount(() => fireConfetti?.reset())
 
 // 途中参加や再接続で復元したカードは、そのまま表示する。
 watch(
@@ -100,36 +95,37 @@ watch(
 
 watch(
   () => latestCardChanges.value?.newBingoLines,
-  (newBingoLines) => {
-    if (!newBingoLines?.length || !backdrop.value || !winLabel.value) return
+  (newBingoLines, _, onCleanup) => {
+    const layer = fireworksLayer.value
+    if (!newBingoLines?.length || !layer) return
 
-    stopCelebration()
-    playBingoFireworks()
-    celebration = createTimeline()
-      .add(backdrop.value, { opacity: [0, 1], duration: 220 }, 380)
-      .call(() => fireworks?.launch(9), 420)
-      .add(
-        winLabel.value.querySelectorAll('span'),
-        {
-          scale: [2.2, 1],
-          opacity: [0, 1],
-          duration: 320,
-          ease: 'outBack(2)',
-          delay: stagger(35, { from: 'center' }),
-        },
-        625,
-      )
-      .call(() => launchConfetti(76), 630)
-      .call(() => fireworks?.launch(6), 940)
-      .call(() => launchConfetti(76), 1180)
-      .call(() => fireworks?.launch(5), 1680)
-      .call(() => launchConfetti(48), 1960)
-      .add([winLabel.value, backdrop.value], { opacity: 0, duration: 300 }, 2170)
-      .call(() => fireworks?.stop(true), 3600)
+    // カード上部の文字が跳ねるタイミングに紙吹雪を合わせる。
+    const fireworks = new Fireworks(layer, {
+      acceleration: 1.06,
+      traceSpeed: 9,
+      traceLength: 3,
+      particles: 80,
+      explosion: 7,
+      brightness: { min: 80, max: 100 },
+      delay: { min: 6, max: 12 },
+      lineWidth: { explosion: { min: 1.5, max: 3 }, trace: { min: 1, max: 2 } },
+    })
+    fireworks.start()
+    const sky = layer.animate(
+      [{ opacity: 0 }, { opacity: 1, offset: 0.17 }, { opacity: 1, offset: 0.74 }, { opacity: 0 }],
+      { duration: 2800, easing: 'ease-in-out' },
+    )
+    sky.onfinish = () => fireworks.stop(true)
+    const timer = window.setTimeout(launchConfetti, 780)
+    onCleanup(() => {
+      window.clearTimeout(timer)
+      sky.cancel()
+      fireworks.stop(true)
+    })
   },
 )
 
-function launchConfetti(particleCount: number) {
+function launchConfetti() {
   if (!cardElement.value || !confettiCanvas.value) return
   fireConfetti ??= confetti.create(confettiCanvas.value, { resize: true })
   const { left, top, width, height } = cardElement.value.getBoundingClientRect()
@@ -138,73 +134,26 @@ function launchConfetti(particleCount: number) {
 
   for (const side of [-1, 1]) {
     void fireConfetti({
-      particleCount,
-      angle: 90 + side * 44,
-      spread: 58,
+      particleCount: 46,
+      angle: 90 + side * 32,
+      spread: 48,
       gravity: 1.18,
-      ticks: 145,
-      scalar: 0.95,
-      startVelocity: window.innerWidth < 550 ? 34 : 45,
+      ticks: 105,
+      scalar: 0.8,
+      startVelocity: Math.min(42, Math.sqrt(height) * 1.65),
       origin: {
         x: center + side * offset,
-        y: (top + height / 2) / window.innerHeight + 0.16,
+        y: (top + height * 0.62) / window.innerHeight,
       },
-      colors: ['#ff4267', '#29bded', '#ffa700', '#9357ee', '#37cb93'],
+      colors: ['#087453', '#12b579', '#65e5a0', '#bcffda', '#ffffff'],
     })
   }
-}
-
-function playBingoFireworks() {
-  if (!fireworksOverlay.value) return
-
-  fireworks = new Fireworks(fireworksOverlay.value, {
-    autoresize: true,
-    opacity: 0.78,
-    acceleration: 1.03,
-    friction: 0.965,
-    gravity: 1.18,
-    particles: 120,
-    explosion: 8,
-    intensity: 46,
-    traceLength: 3.1,
-    traceSpeed: 8,
-    rocketsPoint: { min: 8, max: 92 },
-    hue: { min: 185, max: 345 },
-    delay: { min: 8, max: 20 },
-    brightness: { min: 84, max: 100 },
-    decay: { min: 0.011, max: 0.022 },
-    flickering: 42,
-    lineWidth: {
-      explosion: { min: 1.8, max: 4.4 },
-      trace: { min: 1.4, max: 3.4 },
-    },
-    lineStyle: 'round',
-    mouse: {
-      click: false,
-      move: false,
-      max: 0,
-    },
-    sound: {
-      enabled: false,
-      files: [],
-      volume: { min: 0, max: 0 },
-    },
-  })
-
-  fireworks.start()
-  fireworks.launch(12)
-}
-
-function stopCelebration() {
-  celebration?.revert()
-  fireConfetti?.reset()
-  fireworks?.stop(true)
-  fireworks = undefined
 }
 </script>
 
 <template>
   <div class="participant-room" :style="{ '--viewport': viewportHeight + 'px' }">
+    <div ref="fireworksLayer" class="fireworks" aria-hidden="true"></div>
     <ConnectionBadge />
     <UAlert v-if="errorMessage" :description="errorMessage" color="error" />
     <div ref="stage" class="participant-room__card">
@@ -251,9 +200,6 @@ function stopCelebration() {
           <span v-if="latestCardChanges?.newBingoLines.length" class="sr-only">ビンゴ！</span>
         </div>
         <div ref="cardElement" class="participant-room__bingo-card">
-          <div ref="winLabel" class="bingo-celebration" aria-hidden="true">
-            <span v-for="letter in 'BINGO'" :key="letter">{{ letter }}</span>
-          </div>
           <BingoCardPaper
             :card="card"
             :card-changes="latestCardChanges"
@@ -271,14 +217,13 @@ function stopCelebration() {
       @slide="slideChat"
     />
 
-    <div ref="backdrop" class="bingo-backdrop" aria-hidden="true"></div>
     <canvas ref="confettiCanvas" class="bingo-confetti" aria-hidden="true"></canvas>
-    <div ref="fireworksOverlay" class="participant-room__fireworks"></div>
   </div>
 </template>
 
 <style scoped>
 .participant-room {
+  isolation: isolate;
   display: flex;
   height: 100dvh;
   padding: 18px;
@@ -401,6 +346,16 @@ function stopCelebration() {
   opacity: 0;
   scale: 0.78;
 }
+
+.fireworks {
+  position: fixed;
+  inset: 0;
+  z-index: 31;
+  opacity: 0;
+  background: rgb(16 35 70 / 22%);
+  pointer-events: none;
+}
+
 .bingo-confetti {
   position: fixed;
   inset: 0;
@@ -408,34 +363,6 @@ function stopCelebration() {
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-
-.bingo-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 29;
-  opacity: 0;
-  background: rgb(28 16 33 / 46%);
-  pointer-events: none;
-}
-
-.bingo-celebration {
-  position: absolute;
-  inset: 0;
-  z-index: 33;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  color: #ffdb4d;
-  font-size: 21cqw;
-  font-weight: 900;
-  line-height: 1;
-  text-shadow: 0 0.04em 0.16em rgb(0 0 0 / 55%);
-}
-
-.bingo-celebration span {
-  opacity: 0;
 }
 
 .participant-room__bingo-card {
@@ -477,21 +404,6 @@ function stopCelebration() {
   font-size: 15px;
   font-weight: 700;
   line-height: 1.45;
-}
-
-.participant-room__fireworks {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  overflow: hidden;
-  mix-blend-mode: screen;
-  pointer-events: none;
-}
-
-.participant-room__fireworks :deep(canvas) {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
 }
 
 @media (max-width: 639px) {
