@@ -92,6 +92,7 @@ const waves = computed(() => {
   position: relative;
   box-sizing: border-box;
   padding: 3% 2.5% 1%;
+  border-radius: 3px;
   background: #c32020;
   box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
   container-type: inline-size;
