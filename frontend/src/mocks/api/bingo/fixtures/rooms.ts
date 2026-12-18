@@ -49,7 +49,7 @@ export const cardDemoRoom: Room = {
   settings: {
     name: 'リーチ・ビンゴ演出デモ',
     description:
-      '参加すると横と斜めのリーチから2列同時ビンゴまで自動で進みます。再読み込みで再生できます。',
+      '30球を自動抽選し、縦・横・斜めのリーチと同時ビンゴを経て全マスが開きます。再読み込みで再生できます。',
     admins: [{ userId: 'mumumu' }],
   },
 }
