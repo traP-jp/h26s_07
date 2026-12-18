@@ -63,6 +63,13 @@ export const roomWebSocketHandler = roomSocket.addEventListener(
       { once: true },
     )
 
+    // 読み込み中の表示を確認するため、URL の ?wsDelay=1000 で初期化を遅らせられる。
+    const wsDelay = Number(new URLSearchParams(location.search).get('wsDelay'))
+    if (wsDelay > 0) {
+      window.setTimeout(() => startMockRoomWebSocket(connection), wsDelay)
+      return
+    }
+
     startMockRoomWebSocket(connection)
   },
 )

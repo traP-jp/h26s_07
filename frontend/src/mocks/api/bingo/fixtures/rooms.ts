@@ -54,6 +54,19 @@ export const cardDemoRoom: Room = {
   },
 }
 
+export const dealDemoRoom: Room = {
+  ...quickFinishRoom,
+  roomId: '00000000-0000-4000-8000-000000000016',
+  roomCode: '666666',
+  state: 'waiting',
+  settings: {
+    name: 'カード配布デモ',
+    description:
+      '参加から2秒後にゲームが始まり、カードが配られます。再読み込みで繰り返し確認できます。',
+    admins: [{ userId: 'mumumu' }],
+  },
+}
+
 export const mockRooms: Room[] = [
   {
     roomId: '00000000-0000-4000-8000-000000000011',
@@ -501,5 +514,6 @@ export const mockRooms: Room[] = [
   chatScrollRoom,
   quickFinishRoom,
   cardDemoRoom,
+  dealDemoRoom,
 ]
 export const fallbackRoom = mockRooms[0] as Room

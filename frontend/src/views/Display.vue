@@ -11,28 +11,33 @@
       <div id="display-stats-layer"></div>
       <div class="display-page__stage">
         <div class="display-page__content">
-          <div class="display-page__latest-ball">
-            <p
-              v-if="isGameFinished"
-              role="status"
-              class="display-page__finished transition-opacity duration-500 ease-out starting:opacity-0"
-            >
-              ゲームが終了しました
-            </p>
-            <NumberBall
-              v-else
-              class="display-page__latest-number"
-              :ball-color="displayBallPalette.picked"
-              :text-color="displayBallPalette.text"
-              :text="displayBallText"
-            />
+          <div v-if="roomState === null" class="display-page__loading" role="status">
+            <p class="display-page__waiting-title">読み込み中...</p>
           </div>
-          <div v-if="isGameWaiting" class="display-page__waiting-panel">
-            <p class="display-page__waiting-title">ゲームはまだ始まっていません</p>
-            <p class="display-page__waiting-text">参加者の準備ができるまでお待ちください</p>
-          </div>
-          <BallStateGrid v-else :picked-balls="pickedBalls" :latest-ball="latestBall" />
-          <RoomStatsBar />
+          <template v-else>
+            <div class="display-page__latest-ball">
+              <p
+                v-if="isGameFinished"
+                role="status"
+                class="display-page__finished transition-opacity duration-500 ease-out starting:opacity-0"
+              >
+                ゲームが終了しました
+              </p>
+              <NumberBall
+                v-else
+                class="display-page__latest-number"
+                :ball-color="displayBallPalette.picked"
+                :text-color="displayBallPalette.text"
+                :text="displayBallText"
+              />
+            </div>
+            <div v-if="isGameWaiting" class="display-page__waiting-panel">
+              <p class="display-page__waiting-title">ゲームはまだ始まっていません</p>
+              <p class="display-page__waiting-text">参加者の準備ができるまでお待ちください</p>
+            </div>
+            <BallStateGrid v-else :picked-balls="pickedBalls" :latest-ball="latestBall" />
+            <RoomStatsBar />
+          </template>
         </div>
         <div class="display-page__chat">
           <ChatContainer
@@ -254,6 +259,13 @@ onBeforeUnmount(() => {
   .display-page__fullscreen-button.is-idle:not(:focus-visible) {
     transition: none;
   }
+}
+
+.display-page__loading {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  width: 100%;
 }
 
 .display-page__waiting-panel {
