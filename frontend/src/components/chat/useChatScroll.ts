@@ -41,5 +41,5 @@ export function useChatScroll(messages: () => Message[]) {
       })
     }
   })
-  return { log, rows, arrivedState, latest }
+  return { log, rows, arrivedState, latest, reducedMotion }
 }

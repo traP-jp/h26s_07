@@ -6,7 +6,7 @@ import { apiClient } from '@/api/apiClient'
 import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
 
 const { roomId } = defineProps<{ roomId: string }>()
-const emit = defineEmits<{ sent: [message: Message] }>()
+const emit = defineEmits<{ sent: [message: Message, origin?: DOMRect] }>()
 const input = ref<HTMLTextAreaElement>()
 const room = useRoomWebSocketStore()
 const newMessage = ref('')
@@ -29,6 +29,14 @@ const post = async () => {
   }
   input.value?.focus({ preventScroll: true })
   const content = newMessage.value
+  // 通信中も押した瞬間に反応させ、成功したら縮んだ位置から吹き出しを飛ばす。
+  const press = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? undefined
+    : input.value?.form?.animate([{ transform: 'scale(1)' }, { transform: 'scale(.982)' }], {
+        duration: 60,
+        easing: 'ease-out',
+        fill: 'forwards',
+      })
   sending.value = true
   try {
     const response = await apiClient.POST('/api/rooms/{roomId}/chats', {
@@ -36,8 +44,11 @@ const post = async () => {
       body: { content },
     })
     if (response.error) throw new Error(`HTTP Error: ${response.error}`)
-    if (newMessage.value === content) newMessage.value = ''
-    if (response.data) emit('sent', response.data)
+    await press?.finished
+    const unchanged = newMessage.value === content
+    const origin = unchanged ? input.value?.form?.getBoundingClientRect() : undefined
+    if (unchanged) newMessage.value = ''
+    if (response.data) emit('sent', response.data, origin)
   } catch (error) {
     console.error('Error', error)
     if (room.roomState !== 'finished') {
@@ -50,6 +61,7 @@ const post = async () => {
       })
     }
   } finally {
+    press?.cancel()
     sending.value = false
   }
 }
