@@ -23,6 +23,10 @@
               >
                 ゲームが終了しました
               </p>
+              <RollingBall
+                v-else-if="pickState === 'picking'"
+                class="display-page__latest-number"
+              />
               <NumberBall
                 v-else
                 class="display-page__latest-number"
@@ -82,6 +86,7 @@ import { useIdle } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 
 import Iridescence from '@/components/backgrounds/Iridescence.vue'
+import RollingBall from '@/components/bingo/RollingBall.vue'
 import NumberBall from '@/components/common/NumberBall.vue'
 import BallStateGrid from '@/components/display/BallStateGrid.vue'
 import DisplayParticipantQrCode from '@/components/display/DisplayParticipantQrCode.vue'
@@ -105,7 +110,7 @@ const { idle: cursorIdle } = useIdle(450, {
   initialState: true,
   listenForVisibilityChange: false,
 })
-const { displayBallPalette, displayBallText } = usePickRollingEffect()
+const { displayBallPalette, displayBallText, pickState } = usePickRollingEffect()
 const { bottomText, cutinKey, handleCutinComplete, showCutin, topText } = useDisplayEffects()
 useNumberBallFavicon()
 

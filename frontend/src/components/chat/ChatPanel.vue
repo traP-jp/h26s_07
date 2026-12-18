@@ -16,7 +16,7 @@ const { messages, roomId, drawer, display } = defineProps<{
   drawer?: boolean
   display?: boolean
 }>()
-const emit = defineEmits<{ close: []; sent: [message: Message] }>()
+const emit = defineEmits<{ sent: [message: Message] }>()
 const { log, rows, arrivedState, latest, reducedMotion } = useChatScroll(() => messages)
 
 const panel = ref<HTMLElement>()
@@ -51,6 +51,8 @@ async function sent(message: Message, origin?: DOMRect) {
   )
   const container = panel.value.getBoundingClientRect()
   const target = bubble.getBoundingClientRect()
+  // 短文は入力欄の右端が大きく移動するので、実際の吹き出し幅に応じてゆっくり縮める。
+  const travel = 250 + Math.round(120 * Math.max(0, 1 - (2 * target.width) / origin.width))
   // 新着時に履歴全体が上がる分を除き、移動後の位置に着地させる。
   const transform = getComputedStyle(rows.value).transform
   const shift = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
@@ -58,7 +60,7 @@ async function sent(message: Message, origin?: DOMRect) {
   if (shift > 0) {
     for (const animation of rows.value.getAnimations()) animation.cancel()
     rows.value.animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], {
-      duration: 250,
+      duration: travel,
       easing: 'cubic-bezier(.25,.5,.32,1)',
     })
   }
@@ -75,7 +77,6 @@ async function sent(message: Message, origin?: DOMRect) {
     height: `${target.height}px`,
   })
   panel.value.append(copy)
-  const travel = 250
   const duration = travel + 70
   const easing = 'cubic-bezier(.28,.38,.32,1)'
   const hidden = bubble.animate({ opacity: [0, 0] }, duration)
@@ -119,20 +120,11 @@ async function sent(message: Message, origin?: DOMRect) {
 
 <template>
   <section ref="panel" class="conversation" :class="{ drawer, display }">
-    <header>
+    <header v-if="!drawer">
       <h2>チャット</h2>
-      <UButton
-        v-if="drawer"
-        aria-label="閉じる"
-        class="ml-auto"
-        icon="i-lucide-x"
-        variant="ghost"
-        color="neutral"
-        @click="emit('close')"
-      />
     </header>
     <div class="feed">
-      <div ref="log" class="timeline" role="log" aria-label="チャット履歴" data-vaul-no-drag>
+      <div ref="log" class="timeline" role="log" aria-label="チャット履歴">
         <div class="chat-stack">
           <p v-if="!messages.length" class="empty">まだメッセージはありません</p>
 
@@ -185,7 +177,6 @@ async function sent(message: Message, origin?: DOMRect) {
   border-radius: 0;
   height: 100%;
   min-height: 0;
-  padding-bottom: env(safe-area-inset-bottom);
 }
 header {
   display: flex;
@@ -197,11 +188,6 @@ header {
   border-bottom: 1px solid rgb(255 255 255 / 0.6);
   font-weight: 800;
   letter-spacing: 0.03em;
-}
-.drawer header {
-  background: transparent;
-  height: 44px;
-  padding-bottom: 6px;
 }
 .feed {
   flex: 1;

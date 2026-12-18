@@ -7,6 +7,7 @@ import { useCurrentUserStore } from '@/stores/currentUser'
 import { useRoomsStore } from '@/stores/rooms'
 import { useMediaQuery } from '@vueuse/core'
 import ChatPanel from './ChatPanel.vue'
+import MobileChat from './MobileChat.vue'
 import { storeToRefs } from 'pinia'
 
 const {
@@ -19,6 +20,8 @@ const {
   variant?: 'default' | 'display' | 'participant'
 }>()
 
+const emit = defineEmits<{ slide: [distance: number, dragging: boolean] }>()
+
 const historyMessages = ref<Message[]>([])
 const messages = computed(() => [
   ...historyMessages.value,
@@ -27,9 +30,6 @@ const messages = computed(() => [
 
 const mobile = useMediaQuery('(max-width: 639px)')
 const activeRoomId = ref<RoomId | null>(null)
-const participantChatOpen = ref(false)
-const participantChatClosing = ref(false)
-let participantChatClosingTimer: ReturnType<typeof setTimeout> | undefined
 let isUnmounted = false
 
 const me = useCurrentUserStore()
@@ -137,7 +137,7 @@ const timelineMessages = computed<TimelineMessage[]>(() =>
 
 const latestMessagePreview = computed(() => {
   const latestMessage = timelineMessages.value.at(-1)
-  if (!latestMessage) return 'チャット'
+  if (!latestMessage) return 'まだメッセージはありません'
   if (latestMessage.author.userId === '') return latestMessage.content
   return `${latestMessage.author.userId}: ${latestMessage.content}`
 })
@@ -202,137 +202,22 @@ watch(
 
 onBeforeUnmount(() => {
   isUnmounted = true
-  if (participantChatClosingTimer) clearTimeout(participantChatClosingTimer)
-})
-
-watch(participantChatOpen, (open) => {
-  if (participantChatClosingTimer) clearTimeout(participantChatClosingTimer)
-
-  if (open) {
-    participantChatClosing.value = false
-    return
-  }
-
-  participantChatClosing.value = true
-  participantChatClosingTimer = setTimeout(() => {
-    participantChatClosing.value = false
-  }, 360)
 })
 </script>
 
 <template>
-  <div v-if="variant === 'participant'" class="participant-chat">
-    <ChatPanel v-if="!mobile" :messages="timelineMessages" :room-id="activeRoomId" @sent="onSent" />
-    <UDrawer
-      v-else
-      v-model:open="participantChatOpen"
-      title="チャット"
-      direction="bottom"
-      :handle="true"
-      :ui="{
-        overlay: 'bg-slate-900/10',
-        content:
-          'bg-white/70 backdrop-blur-2xl backdrop-saturate-125 rounded-t-3xl ring-white/70 p-0 sm:hidden h-[82dvh] max-h-[82dvh]',
-      }"
-    >
-      <button
-        class="participant-chat__mobile-peek"
-        :class="{ 'participant-chat__mobile-peek--closing': participantChatClosing }"
-        type="button"
-      >
-        <span class="participant-chat__mobile-handle"></span>
-        <span class="participant-chat__mobile-peek-row">
-          <span class="participant-chat__mobile-label">チャット</span>
-          <span class="participant-chat__mobile-message">{{ latestMessagePreview }}</span>
-        </span>
-      </button>
-
-      <template #content>
-        <ChatPanel
-          :messages="timelineMessages"
-          :room-id="activeRoomId"
-          drawer
-          @close="participantChatOpen = false"
-          @sent="onSent"
-        />
-      </template>
-    </UDrawer>
-  </div>
-
+  <MobileChat
+    v-if="variant === 'participant' && mobile"
+    :preview="latestMessagePreview"
+    @slide="(distance, dragging) => emit('slide', distance, dragging)"
+  >
+    <ChatPanel :messages="timelineMessages" :room-id="activeRoomId" drawer @sent="onSent" />
+  </MobileChat>
   <ChatPanel
     v-else
     :messages="timelineMessages"
-    :room-id="textarea ? activeRoomId : null"
+    :room-id="textarea || variant === 'participant' ? activeRoomId : null"
     :display="variant === 'display'"
     @sent="onSent"
   />
 </template>
-
-<style scoped>
-.participant-chat {
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-}
-
-.participant-chat__mobile-peek {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 20;
-  display: flex;
-  height: calc(58px + env(safe-area-inset-bottom));
-  min-width: 0;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-  overflow: hidden;
-  border: 0;
-  border-top: 1px solid rgb(35 63 105 / 0.14);
-  border-radius: 18px 18px 0 0;
-  background: rgb(255 255 255 / 0.72);
-  backdrop-filter: blur(20px) saturate(1.2);
-  box-shadow: 0 -10px 30px rgb(24 47 85 / 0.18);
-  color: #233f69;
-  text-align: left;
-}
-
-.participant-chat__mobile-handle {
-  width: 42px;
-  height: 5px;
-  flex: 0 0 auto;
-  align-self: center;
-  border-radius: 999px;
-  background: rgb(35 63 105 / 0.24);
-}
-
-.participant-chat__mobile-peek-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  transition: opacity 120ms ease;
-}
-
-.participant-chat__mobile-peek--closing .participant-chat__mobile-peek-row {
-  opacity: 0;
-}
-
-.participant-chat__mobile-label {
-  color: #245add;
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: 900;
-}
-
-.participant-chat__mobile-message {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>
