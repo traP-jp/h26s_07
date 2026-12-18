@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Card, CardCell as CardCellType, CardChanges, Line } from '@/api/schema'
+import type { Card, CardCell as CardCellType, CardChanges } from '@/api/schema'
 import CardCell from '@/components/bingo/CardCell.vue'
 import { computed } from 'vue'
 
@@ -22,24 +22,12 @@ const placeholderCells: CardCellType[] = Array.from({ length: 25 }, (_, index) =
   cellState: index === 12 ? 'open' : 'closed',
 }))
 const cells = computed(() => card?.cells ?? placeholderCells)
-const lines = computed(() => card?.bingoLines.map(lineInfo) ?? [])
-
-function lineInfo(line: Line) {
-  const key = line.join('-')
-  return {
-    id: key,
-    points: line
-      .map((index) => `${Math.floor(index / 5) * 20 + 10},${(index % 5) * 20 + 10}`)
-      .join(' '),
-    fresh: cardChanges?.newBingoLines.some((candidate) => candidate.join('-') === key),
-  }
-}
 
 const waves = computed(() => {
   const delays = new Map<number, string>()
   for (const line of cardChanges?.newBingoLines ?? []) {
     line.forEach((index, order) => {
-      if (!delays.has(index)) delays.set(index, `${400 + order * 78}ms`)
+      if (!delays.has(index)) delays.set(index, `${420 + order * 90}ms`)
     })
   }
   return delays
@@ -48,34 +36,34 @@ const waves = computed(() => {
 
 <template>
   <div class="bingo-paper">
-    <div class="bingo-title">
-      <div v-for="letter in title" :key="letter" class="bingo-title-cell">
+    <div :key="card?.bingoLines.length" class="bingo-title" :class="{ celebrate: waves.size }">
+      <div
+        v-for="(letter, index) in title"
+        :key="letter"
+        class="bingo-title-cell"
+        :style="{ '--delay': 740 + index * 60 + 'ms' }"
+      >
         {{ letter }}
       </div>
     </div>
 
     <div class="bingo-cells">
-      <svg v-if="lines.length" class="lines" viewBox="0 0 100 100" aria-hidden="true">
-        <polyline
-          v-for="line in lines"
-          :key="line.id"
-          :points="line.points"
-          :class="{ fresh: line.fresh }"
-          pathLength="100"
-        />
-      </svg>
       <div
         v-for="cell in cells"
         :key="cell.index"
         class="grid-cell"
         :class="{
-          target: cell.cellState === 'reach',
-          winner: cell.cellState === 'bingo',
+          'new-reach':
+            cell.cellState === 'reach' &&
+            cardChanges?.newReachLines.some((line) => line.includes(cell.index)),
           wave: waves.has(cell.index),
           hit: cardChanges?.openedCellIndices.includes(cell.index),
         }"
         :style="{ '--delay': waves.get(cell.index) }"
       >
+        <span v-if="cell.cellState === 'reach'" class="reach-corner">
+          <span class="sr-only">リーチ、あと</span>
+        </span>
         <CardCell :cell="cell" />
       </div>
     </div>
@@ -93,7 +81,9 @@ const waves = computed(() => {
   box-sizing: border-box;
   padding: 3% 2.5% 1%;
   border-radius: 3px;
-  background: #c32020;
+  --paper: #c32020;
+  --mark: #31b477;
+  background: var(--paper);
   box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
   container-type: inline-size;
 }
@@ -113,6 +103,10 @@ const waves = computed(() => {
   user-select: none;
 }
 
+.celebrate .bingo-title-cell {
+  animation: cheer 460ms ease-out var(--delay);
+}
+
 .bingo-cells {
   position: relative;
   display: grid;
@@ -123,15 +117,15 @@ const waves = computed(() => {
   background:
     linear-gradient(
       to right,
-      #c32020 2px,
+      var(--paper) 2px,
       transparent 2px calc(100% - 2px),
-      #c32020 calc(100% - 2px)
+      var(--paper) calc(100% - 2px)
     ),
     linear-gradient(
         to bottom,
-        #c32020 2px,
+        var(--paper) 2px,
         transparent 2px calc(100% - 2px),
-        #c32020 calc(100% - 2px)
+        var(--paper) calc(100% - 2px)
       )
       white;
   background-size: 20% 20%;
@@ -148,20 +142,27 @@ const waves = computed(() => {
   animation: none;
 }
 
-.target :deep(.ball) {
-  box-shadow: 0 0 1.8cqw 0.6cqw rgb(76 175 80 / 35%);
+.reach-corner {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 25%;
+  aspect-ratio: 1;
+  background: #f5a719;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  transform-origin: top right;
 }
 
-.winner :deep(.ball) {
-  box-shadow:
-    inset 0 0 0 0.8cqw #e99707,
-    inset 0 0 0 1.3cqw #fff1a2;
+.new-reach .reach-corner {
+  animation: reach 360ms ease-out 300ms backwards;
 }
 
 .hit :deep(.ball) {
-  animation:
-    flip 560ms ease-in-out,
-    unopened 224ms step-end;
+  /* 裏返る瞬間まで、リーチを含め直前の色を保つ。 */
+  transition:
+    background-color 0s 224ms,
+    color 0s 224ms;
+  animation: flip 560ms ease-in-out;
 }
 
 .hit::after {
@@ -170,35 +171,26 @@ const waves = computed(() => {
   width: 78%;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 0.8cqw solid #4caf50;
+  border: 0.8cqw solid var(--mark);
   pointer-events: none;
   animation: ripple 420ms ease-out 280ms both;
 }
 
-.hit.winner::after {
-  border-color: #ffbe13;
-}
-
 .wave {
-  animation: stamp 440ms ease-out var(--delay);
+  animation: stamp 420ms cubic-bezier(0.22, 0.72, 0.25, 1) var(--delay);
 }
 
-.lines {
+.wave :deep(.ball) {
+  position: relative;
+  overflow: hidden;
+}
+
+.wave :deep(.ball)::after {
+  content: '';
   position: absolute;
   inset: 0;
-  width: 100%;
-  pointer-events: none;
-  fill: none;
-}
-
-.lines polyline {
-  stroke: #f5a900;
-  stroke-width: 3.5;
-}
-
-.lines .fresh {
-  stroke-dasharray: 100;
-  animation: draw 312ms linear 400ms backwards;
+  background: linear-gradient(110deg, transparent 20%, #ffffffa6 50%, transparent 80%);
+  animation: glint 420ms ease-in-out var(--delay) both;
 }
 
 .card-no {
@@ -229,11 +221,12 @@ const waves = computed(() => {
   text-align: center;
 }
 
-@keyframes unopened {
+@keyframes reach {
   from {
-    color: #333;
-    background-color: #ddd;
-    box-shadow: none;
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.2);
   }
 }
 
@@ -271,21 +264,31 @@ const waves = computed(() => {
 }
 
 @keyframes stamp {
-  0% {
-    transform: scale(0.85);
-  }
   35% {
-    transform: scale(1.22);
-    filter: drop-shadow(0 0 1.5cqw #ffbd18);
+    transform: scale(1.15);
+    filter: brightness(1.22);
   }
-  65% {
+  70% {
     transform: scale(0.97);
   }
 }
 
-@keyframes draw {
+@keyframes cheer {
+  35% {
+    transform: translateY(-0.17em) scale(1.06);
+    color: #adffcb;
+  }
+  70% {
+    transform: translateY(0.025em);
+  }
+}
+
+@keyframes glint {
   from {
-    stroke-dashoffset: 100;
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
   }
 }
 </style>

@@ -1,4 +1,5 @@
 import type {
+  ActivityLogEntry,
   Card,
   ParticipantPickFinishedBody,
   Message,
@@ -461,7 +462,14 @@ export const finishedWebSocketScript: MockRoomWebSocketScript = {
   ],
 }
 
-const diagonal = [0, 6, 12, 18, 24]
+// カードのマスは列ごとに上から並ぶ。
+const positions = [0, 1, 2, 3, 4]
+const demoLines = [
+  ...positions.map((row) => positions.map((column) => column * 5 + row)),
+  ...positions.map((column) => positions.map((row) => column * 5 + row)),
+  [0, 6, 12, 18, 24],
+  [4, 8, 12, 16, 20],
+]
 const demoNumbers = [
   3,
   7,
@@ -491,7 +499,11 @@ const demoNumbers = [
 ]
 export const cardDemoBalls = [3, 7, 36, 56, 64]
 
-function demoCard(picked: number[], reachLines: number[][], bingoLines: number[][]): Card {
+function demoCard(picked: number[]): Card {
+  const opened = demoNumbers.map((number) => number === null || picked.includes(number))
+  const reachLines = demoLines.filter((line) => line.filter((i) => !opened[i]).length === 1)
+  const bingoLines = demoLines.filter((line) => line.every((i) => opened[i]))
+
   return {
     cardId: '00000000-0000-4000-8000-000000000205',
     cardNumber: '5'.repeat(36),
@@ -502,7 +514,7 @@ function demoCard(picked: number[], reachLines: number[][], bingoLines: number[]
       displayText: number === null ? 'FREE' : String(number),
       cellState: bingoLines.some((line) => line.includes(index))
         ? 'bingo'
-        : number === null || picked.includes(number)
+        : opened[index]
           ? 'open'
           : reachLines.some((line) => line.includes(index))
             ? 'reach'
@@ -513,36 +525,71 @@ function demoCard(picked: number[], reachLines: number[][], bingoLines: number[]
   }
 }
 
-export const initialDemoCard = demoCard(cardDemoBalls, [], [])
-const demoDraws = [51, 75, 22]
-const cardDemoScript: MockRoomWebSocketScript = { onConnect: [] }
-demoDraws.forEach((pickedBall, index) => {
-  const pickedBalls = [...cardDemoBalls, ...demoDraws.slice(0, index + 1)]
-  const lines = [demoBingoLine, diagonal]
-  const bingo = index === 2
-  const card = demoCard(pickedBalls, bingo ? [] : lines.slice(0, index + 1), bingo ? lines : [])
-  const delayMs = 2000 + index * 4000
-  cardDemoScript.onConnect.push(
-    { delayMs: delayMs - 700, event: pickStartedEvent },
-    {
-      delayMs,
-      event: pickFinishedEvent({
-        pickedBall,
-        pickedBalls,
-        card,
-        cardChanges: {
-          openedCellIndices: [demoNumbers.indexOf(pickedBall)],
-          newReachLines: lines.slice(index, index + 1),
-          newBingoLines: card.bingoLines,
-        },
-        newActivityLog: [],
-      }),
-    },
-  )
-})
+export const initialDemoCard = demoCard(cardDemoBalls)
+
+// 最初の3球で横と斜めが同時に揃う。その後は外れも挟んで全12列を開ける。
+const demoDraws = [
+  51, 75, 22, 12, 8, 53, 41, 16, 70, 23, 11, 54, 38, 15, 30, 68, 32, 6, 26, 59, 44, 45, 73, 46, 19,
+  61, 10, 29, 49, 71,
+]
+
+function createCardDemoScript(): MockRoomWebSocketScript {
+  const onConnect: MockWebSocketScriptItem[] = []
+  let delayMs = 2000
+  let reached = false
+  for (const [index, pickedBall] of demoDraws.entries()) {
+    const pickedBalls = [...cardDemoBalls, ...demoDraws.slice(0, index + 1)]
+    const card = demoCard(pickedBalls)
+    const opened = demoNumbers.indexOf(pickedBall)
+    // 今回開いたマスを含む列だけが新しいリーチ・ビンゴになる。
+    const newReachLines = card.reachLines.filter((line) => line.includes(opened))
+    const newBingoLines = card.bingoLines.filter((line) => line.includes(opened))
+    const activity = {
+      pickBall: pickedBall,
+      user: { userId: card.ownerUserId },
+      createdAt: cardDemoRoom.createdAt,
+    }
+    const newActivityLog: ActivityLogEntry[] = []
+    if (newReachLines.length && !reached) {
+      newActivityLog.push({ ...activity, id: 'demo-reach', kind: 'reach' })
+      reached = true
+    }
+    newBingoLines.forEach((_, i) => {
+      const lineCount = card.bingoLines.length - newBingoLines.length + i + 1
+      newActivityLog.push({
+        ...activity,
+        id: `demo-bingo-${lineCount}`,
+        kind: 'bingo',
+        lineCount,
+        bingoRank: 1,
+      })
+    })
+
+    onConnect.push(
+      { delayMs: delayMs - 700, event: pickStartedEvent },
+      {
+        delayMs,
+        event: pickFinishedEvent({
+          pickedBall,
+          pickedBalls,
+          card,
+          cardChanges: {
+            openedCellIndices: opened === -1 ? [] : [opened],
+            newReachLines,
+            newBingoLines,
+          },
+          newActivityLog,
+        }),
+      },
+    )
+    // ビンゴ演出が終わってから次の抽選を始める。
+    delayMs += index < 2 || newBingoLines.length ? 4000 : 2000
+  }
+  return { onConnect }
+}
 
 export const roomWebSocketScripts: Record<string, MockRoomWebSocketScript> = {
-  [cardDemoRoom.roomCode]: cardDemoScript,
+  [cardDemoRoom.roomCode]: createCardDemoScript(),
   '111111': waitingWebSocketScript,
   '123456': waitingWebSocketScript,
   '234567': playingWebSocketScript,
