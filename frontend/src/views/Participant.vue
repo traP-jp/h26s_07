@@ -32,6 +32,38 @@ useRoomConnection(roomCode, { mode: 'participant', join: true })
 
 onBeforeUnmount(stopCelebration)
 
+// 途中参加や再接続で復元したカードは、そのまま表示する。
+watch(
+  roomState,
+  (state, previous) => {
+    if (
+      previous !== 'waiting' ||
+      state !== 'playing' ||
+      roomWebSocketStore.latestEvent?.type !== 'GameStarted'
+    )
+      return
+
+    cardElement.value?.animate(
+      [
+        {
+          transform:
+            'perspective(1100px) translate(18%, -110dvh) rotateX(32deg) rotateZ(14deg) scale(.78)',
+          easing: 'cubic-bezier(.24,.35,.25,1)',
+        },
+        {
+          offset: 0.72,
+          transform:
+            'perspective(1100px) translate(-.8%, 1.4%) rotateX(0deg) rotateZ(-1.6deg) scale(1.01)',
+          easing: 'ease-out',
+        },
+        { transform: 'none' },
+      ],
+      { duration: 760 },
+    )
+  },
+  { flush: 'post' },
+)
+
 watch(
   () => latestCardChanges.value?.newBingoLines,
   (newBingoLines) => {
@@ -142,7 +174,10 @@ function stopCelebration() {
     <ConnectionBadge />
     <UAlert v-if="errorMessage" :description="errorMessage" color="error" />
     <div class="participant-room__card">
-      <div v-if="isGameWaiting" class="participant-room__waiting">
+      <div v-if="roomState === null" class="participant-room__waiting" role="status">
+        <p class="participant-room__waiting-title">読み込み中...</p>
+      </div>
+      <div v-else-if="isGameWaiting" class="participant-room__waiting">
         <p class="participant-room__waiting-title">ゲームはまだ始まっていません</p>
         <p class="participant-room__waiting-text">開始されるまでお待ちください</p>
       </div>

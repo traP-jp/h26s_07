@@ -11,7 +11,7 @@ import {
   roomByPathParam,
   scriptForRoom,
 } from './fixtures/index'
-import { cardDemoRoom, chatScrollRoom, quickFinishRoom } from './fixtures/rooms'
+import { cardDemoRoom, chatScrollRoom, dealDemoRoom, quickFinishRoom } from './fixtures/rooms'
 import { crowdRoom, crowdActivity, crowdBalls } from './fixtures/crowd'
 import { cardDemoBalls, initialDemoCard, mockCards } from './fixtures/websocket'
 
@@ -281,6 +281,17 @@ export function startMockRoomWebSocket(connection: MockSocketConnection): void {
 
   // 一覧を確認する間、デモ投稿で通知が流れないようにする。
   if (isCrowdRoom) return
+
+  if (room.roomId === dealDemoRoom.roomId) {
+    window.setTimeout(() => {
+      const body =
+        connection.mode === 'participant'
+          ? { card: participantCard(connection, mockCards[0]!, []) }
+          : {}
+      sendEventToConnection(connection, { type: 'GameStarted', body })
+    }, 2000)
+    return
+  }
 
   if (room.roomId === quickFinishRoom.roomId) {
     window.setTimeout(() => {
