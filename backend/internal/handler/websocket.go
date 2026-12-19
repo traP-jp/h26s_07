@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
@@ -59,6 +60,18 @@ func (h *RoomWebSocketHandler) Connect(c *echo.Context) error {
 	}
 	if err != nil {
 		if errors.Is(err, model.ErrRoomNotFound) {
+			// ブラウザはハンドシェイクの HTTP ステータスを読めない。削除中に
+			// オフラインだったクライアントにも、再接続時に終了理由を伝える。
+			if strings.EqualFold(c.Request().Header.Get("Upgrade"), "websocket") {
+				unlock()
+				unlock = nil
+				conn, err := websocket.Accept(c.Response(), c.Request(), &websocket.AcceptOptions{OriginPatterns: h.originPatterns})
+				if err == nil {
+					_ = conn.Close(roomDeletedStatus, "room not found")
+				}
+				return nil
+			}
+
 			return c.JSON(http.StatusNotFound, openapi.Error{Message: "room not found"})
 		}
 		return c.JSON(http.StatusInternalServerError, openapi.Error{Message: "Internal Server Error"})

@@ -145,3 +145,29 @@ func roomFromRow(row dbmodel.Room) *model.Room {
 		UpdatedAt:    row.UpdatedAt,
 	}
 }
+
+func (r *Repository) DeleteRoom(ctx context.Context, id model.RoomID) error {
+	tx := r.db.WithContext(ctx)
+	roomID := uuid.UUID(id)
+	cards := tx.Model(&dbmodel.RoomCard{}).Select("card_id").Where("room_id = ?", roomID)
+	if err := tx.Where("card_id IN (?)", cards).Delete(&dbmodel.RoomCardCell{}).Error; err != nil {
+		return err
+	}
+	for _, table := range []any{
+		&dbmodel.RoomMessage{}, &dbmodel.RoomBingoRecord{}, &dbmodel.RoomReachRecord{},
+		&dbmodel.RoomCard{}, &dbmodel.RoomPickedBall{}, &dbmodel.RoomParticipant{},
+		&dbmodel.RoomAdmin{}, &dbmodel.RoomUser{},
+	} {
+		if err := tx.Where("room_id = ?", roomID).Delete(table).Error; err != nil {
+			return err
+		}
+	}
+	result := tx.Where("room_id = ?", roomID).Delete(&dbmodel.Room{})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return model.ErrRoomNotFound
+	}
+	return nil
+}

@@ -2,9 +2,7 @@ package service
 
 import "github.com/traP-jp/h26_07/backend/internal/repository"
 
-type RoomService struct {
-	tx repository.Transaction[repository.Repository]
-}
+type RoomService struct{ command }
 
 type MessageService struct{ command }
 
@@ -38,7 +36,7 @@ func NewServices(tx repository.Transaction[repository.Repository], sender RoomEv
 	gate := &subscriptions{sender: sender}
 	return &Services{
 		subscriptions:      gate,
-		RoomService:        RoomService{tx},
+		RoomService:        RoomService{command{tx, gate}},
 		MessageService:     MessageService{command{tx, gate}},
 		ParticipantService: ParticipantService{command{tx, gate}},
 		GameService:        GameService{command{tx, gate}},

@@ -110,3 +110,16 @@ func (h *HTTPHandler) ListRooms(ctx context.Context, _ openapi.ListRoomsRequestO
 	return openapi.ListRooms200JSONResponse(convertRoomSummary(roomSummary)), nil
 
 }
+
+func (h *HTTPHandler) DeleteRoom(ctx context.Context, req openapi.DeleteRoomRequestObject) (openapi.DeleteRoomResponseObject, error) {
+	userID := authmiddleware.UserID(ctx)
+	if err := h.roomService.DeleteRoom(ctx, model.RoomID(req.RoomID), userID); err != nil {
+		if errors.Is(err, model.ErrRoomNotFound) {
+			return openapi.DeleteRoom404JSONResponse{RoomNotFoundJSONResponse: roomNotFoundResponse}, nil
+		} else if errors.Is(err, model.ErrRoomForbidden) {
+			return openapi.DeleteRoom403JSONResponse{AdminRequiredJSONResponse: adminRequiredResponse}, nil
+		}
+		return nil, err
+	}
+	return openapi.DeleteRoom204Response{}, nil
+}

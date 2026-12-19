@@ -11,6 +11,7 @@ var ErrInvalidRoomAggregate = errors.New("invalid room aggregate")
 var ErrRoomCodeConflict = errors.New("room code already exists")
 
 type RoomRepository interface {
+	DeleteRoom(ctx context.Context, roomID model.RoomID) error
 	CreateRoom(ctx context.Context, room *model.Room) error
 	// GetRoom はルーム本体の行を取得する。
 	GetRoom(ctx context.Context, roomID model.RoomID) (*model.Room, error)

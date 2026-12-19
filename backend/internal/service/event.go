@@ -8,6 +8,7 @@ import (
 )
 
 type RoomEventSender interface {
+	CloseDeletedRoom(roomID model.RoomID)
 	SendRoom(ctx context.Context, roomID model.RoomID, event event.Event) error
 	SendParticipant(ctx context.Context, roomID model.RoomID, userID model.UserID, event event.Event) error
 }

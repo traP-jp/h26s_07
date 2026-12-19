@@ -54,3 +54,18 @@ func random6Digits() (string, error) {
 	}
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
+
+func (s *RoomService) DeleteRoom(ctx context.Context, id model.RoomID, actor model.UserID) error {
+	return s.run(ctx, id, exclusive, func(repo repository.Repository) error {
+		room, err := getRoomForUpdate(ctx, repo, id)
+		if err != nil {
+			return err
+		}
+		if !room.IsAdmin(actor) {
+			return model.ErrRoomForbidden
+		}
+		return repo.DeleteRoom(ctx, id)
+	}, func(sender RoomEventSender) {
+		sender.CloseDeletedRoom(id)
+	})
+}

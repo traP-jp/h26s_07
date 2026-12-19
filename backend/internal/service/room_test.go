@@ -26,6 +26,8 @@ type testEvents struct {
 	check  func()
 }
 
+func (e *testEvents) CloseDeletedRoom(id model.RoomID) { e.events = append(e.events, id) }
+
 func (e *testEvents) SendRoom(_ context.Context, _ model.RoomID, event event.Event) error {
 	if e.check != nil {
 		e.check()

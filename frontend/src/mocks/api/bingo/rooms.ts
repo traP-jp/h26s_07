@@ -1,13 +1,16 @@
 import type { CreateRoomRequest, GameSettings, Room } from '@/api/schema'
 
 import { http } from '../../http'
-import { readJson } from './core'
+import { closeDeletedRoom, currentUser, normalizeRoomId, readJson } from './core'
 import { fallbackRoom, mockRooms } from './fixtures/index'
 
 function roomFromSettings(settings: GameSettings): Room {
   const createdAt = new Date().toISOString()
+  let code = 100000
+  while (mockRooms.some((room) => room.roomCode === String(code))) code++
   return {
     ...fallbackRoom,
+    roomCode: String(code),
     roomId: crypto.randomUUID(),
     settings,
     participants: [],
@@ -28,15 +31,32 @@ export const roomHandlers = [
     const settings: GameSettings = {
       name: body?.settings.name ?? 'デモビンゴ',
       description: body?.settings.description ?? 'モック API で作成したビンゴルームです。',
-      admins: (body?.settings.adminUserIds ?? ['mumumu']).map((userId) => ({ userId })),
+      admins: [
+        ...new Set([currentUser(request).userId, ...(body?.settings.adminUserIds ?? [])]),
+      ].map((userId) => ({ userId })),
     }
 
-    return response(200).json(roomFromSettings(settings))
+    const room = roomFromSettings(settings)
+    mockRooms.push(room)
+    return response(200).json(room)
   }),
 
   http.get('/api/rooms/{roomId}', ({ params, response }) => {
-    return response(200).json(
-      mockRooms.find((room) => room.roomId === params.roomId) ?? fallbackRoom,
-    )
+    const room = mockRooms.find((item) => item.roomId === params.roomId)
+    if (!room) return response(404).json({ message: 'room not found' })
+    return response(200).json(room)
+  }),
+
+  http.delete('/api/rooms/{roomId}', ({ params, request, response }) => {
+    const id = normalizeRoomId(params.roomId)
+    if (!id) return response(400).json({ message: 'Invalid roomId' })
+    const room = mockRooms.find((item) => item.roomId === id)
+    if (!room) return response(404).json({ message: 'room not found' })
+    if (!room.settings.admins.some((admin) => admin.userId === currentUser(request).userId)) {
+      return response(403).json({ message: 'admin required' })
+    }
+    mockRooms.splice(mockRooms.indexOf(room), 1)
+    closeDeletedRoom(id)
+    return response(204).empty()
   }),
 ]

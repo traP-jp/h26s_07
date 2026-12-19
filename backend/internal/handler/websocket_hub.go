@@ -129,3 +129,18 @@ func enqueueClients(clients []*webSocketClient, payload []byte) error {
 	}
 	return sendErr
 }
+
+// 4004 は削除が確定し再接続できないことをクライアントに伝える。
+const roomDeletedStatus websocket.StatusCode = 4004
+
+func (h *WebSocketHub) CloseDeletedRoom(roomID model.RoomID) {
+	h.mu.RLock()
+	clients := make([]*webSocketClient, 0, len(h.clients[roomID]))
+	for client := range h.clients[roomID] {
+		clients = append(clients, client)
+	}
+	h.mu.RUnlock()
+	for _, client := range clients {
+		client.closeWithStatus(roomDeletedStatus, "room deleted")
+	}
+}
