@@ -11,8 +11,9 @@ import {
   roomByPathParam,
   scriptForRoom,
 } from './fixtures/index'
-import { chatScrollRoom } from './fixtures/rooms'
-import { mockCards } from './fixtures/websocket'
+import { cardDemoRoom, chatScrollRoom, dealDemoRoom, quickFinishRoom } from './fixtures/rooms'
+import { crowdRoom, crowdActivity, crowdBalls } from './fixtures/crowd'
+import { cardDemoBalls, initialDemoCard, mockCards } from './fixtures/websocket'
 
 const scheduledDemoChatRoomIds = new Set<string>()
 const activityLogsByRoom = new Map<string, ActivityLogEntry[]>()
@@ -132,8 +133,13 @@ function initializedEvent(connection: MockSocketConnection): MockWebSocketEvent 
         pickedBalls?: number[]
       }
     | undefined
-  const pickedBalls =
-    latestPickBody?.pickedBalls ?? (room.state === 'waiting' ? [] : initialPickedBalls)
+  const isCardDemo = room.roomId === cardDemoRoom.roomId
+  const startingBalls = isCardDemo
+    ? cardDemoBalls
+    : room.roomId === crowdRoom.roomId
+      ? crowdBalls
+      : initialPickedBalls
+  const pickedBalls = latestPickBody?.pickedBalls ?? (room.state === 'waiting' ? [] : startingBalls)
 
   if (connection.mode === 'participant') {
     const participantIndex = room.participants.findIndex(
@@ -143,7 +149,11 @@ function initializedEvent(connection: MockSocketConnection): MockWebSocketEvent 
       room.state === 'waiting' || participantIndex < 0
         ? undefined
         : (latestPickBody?.card ??
-          participantCard(connection, mockCards[participantIndex % mockCards.length]!, pickedBalls))
+          participantCard(
+            connection,
+            isCardDemo ? initialDemoCard : mockCards[participantIndex % mockCards.length]!,
+            pickedBalls,
+          ))
 
     return {
       type: 'Initialized',
@@ -185,12 +195,16 @@ function scheduleScript(
       if (event.type === 'PickFinished') {
         const body = event.body as { newActivityLog: ActivityLogEntry[] }
         const knownIds = new Set(activityLogIdsByConnection.get(connection) ?? [])
+        // ライブチャットと同じ時計を使い、同じ抽選の通知は同時刻にする。
+        const createdAt = new Date().toISOString()
         const newActivityLog = orderedActivityLog(
-          body.newActivityLog.filter((entry) => {
-            if (knownIds.has(entry.id)) return false
-            knownIds.add(entry.id)
-            return true
-          }),
+          body.newActivityLog
+            .filter((entry) => {
+              if (knownIds.has(entry.id)) return false
+              knownIds.add(entry.id)
+              return true
+            })
+            .map((entry) => ({ ...entry, createdAt })),
         )
         const connectionEvent = eventForConnection(connection, {
           ...event,
@@ -198,7 +212,7 @@ function scheduleScript(
         })
         const delivered = sendEventToConnection(connection, connectionEvent)
         if (!delivered) return
-        appendActivityLog(connection.roomId, body.newActivityLog)
+        appendActivityLog(connection.roomId, newActivityLog)
         activityLogIdsByConnection.set(connection, knownIds)
         latestPickByConnection.set(key, connectionEvent)
         pickStateByConnection.set(key, 'idle')
@@ -243,15 +257,55 @@ function scheduleDemoChatMessages(connection: MockSocketConnection): void {
 
 export function startMockRoomWebSocket(connection: MockSocketConnection): void {
   const room = roomByPathParam(connection.roomId)
-  const script = scriptForRoom(room)
-
   const event = initializedEvent(connection)
-  const body = event.body as { activityLog: ActivityLogEntry[] }
+  const body = event.body as { activityLog: ActivityLogEntry[]; card?: Card }
+  const isCrowdRoom = room.roomId === crowdRoom.roomId
+  if (isCrowdRoom) {
+    body.activityLog = [...crowdActivity]
+  } else if (new URLSearchParams(location.search).get('reach') === 'all') {
+    const createdAt = new Date().toISOString()
+    const pickBall = initialPickedBalls.at(-1)!
+    body.activityLog = [
+      ...body.activityLog,
+      ...room.participants.map(({ user }) => ({
+        id: `reach-${pickBall}-${user.userId}`,
+        kind: 'reach' as const,
+        pickBall,
+        user,
+        createdAt,
+      })),
+    ]
+  }
   activityLogIdsByConnection.set(connection, new Set(body.activityLog.map((entry) => entry.id)))
   sendEventToConnection(connection, event)
-  scheduleDemoChatMessages(connection)
+
+  // 一覧を確認する間、デモ投稿で通知が流れないようにする。
+  if (isCrowdRoom) return
+
+  if (room.roomId === dealDemoRoom.roomId) {
+    window.setTimeout(() => {
+      const body =
+        connection.mode === 'participant'
+          ? { card: participantCard(connection, mockCards[0]!, []) }
+          : {}
+      sendEventToConnection(connection, { type: 'GameStarted', body })
+    }, 2000)
+    return
+  }
+
+  if (room.roomId === quickFinishRoom.roomId) {
+    window.setTimeout(() => {
+      sendEventToConnection(connection, {
+        type: 'GameFinished',
+        body: { state: 'finished', pickState: 'idle', card: body.card },
+      })
+    }, 5000)
+    return
+  }
+
+  if (room.roomId !== cardDemoRoom.roomId) scheduleDemoChatMessages(connection)
 
   if (room.state !== 'waiting' || connection.mode === 'display') {
-    scheduleScript(connection, script.onConnect)
+    scheduleScript(connection, scriptForRoom(room).onConnect)
   }
 }

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import type { RoomCode, WebSocketMode } from '@/api/schema'
 import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
 
-function useRoomDeletionRedirect() {
+export function useRoomDeletionRedirect() {
   const roomWebSocketStore = useRoomWebSocketStore()
   const router = useRouter()
 

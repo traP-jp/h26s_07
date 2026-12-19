@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { RoomId, ActivityLogEntry, Message, DateTime } from '@/api/schema'
 import { apiClient } from '@/api/apiClient'
-import MessageContainer from '@/components/chat/MessageContainer.vue'
-import PostMessage from '@/components/chat/PostMessage.vue'
 import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
+import { useCurrentUserStore } from '@/stores/currentUser'
 import { useRoomsStore } from '@/stores/rooms'
+import { useMediaQuery } from '@vueuse/core'
+import ChatPanel from './ChatPanel.vue'
+import MobileChat from './MobileChat.vue'
 import { storeToRefs } from 'pinia'
 
 const {
@@ -18,27 +20,25 @@ const {
   variant?: 'default' | 'display' | 'participant'
 }>()
 
+const emit = defineEmits<{ slide: [distance: number, dragging: boolean] }>()
+
 const historyMessages = ref<Message[]>([])
 const messages = computed(() => [
   ...historyMessages.value,
   ...(store.roomId === activeRoomId.value ? store.newChatMessages : []),
 ])
 
-const chatContainer = ref<HTMLElement | null>(null)
-const participantInlineChatContainer = ref<HTMLElement | null>(null)
-const participantDrawerChatContainer = ref<HTMLElement | null>(null)
+const mobile = useMediaQuery('(max-width: 639px)')
 const activeRoomId = ref<RoomId | null>(null)
-const participantChatOpen = ref(false)
-const participantChatClosing = ref(false)
-let participantChatClosingTimer: ReturnType<typeof setTimeout> | undefined
 let isUnmounted = false
 
+const me = useCurrentUserStore()
 const store = useRoomWebSocketStore()
 const roomsStore = useRoomsStore()
 const { activityLog } = storeToRefs(store)
 
 type NotificationType = 'bingo' | 'reach' | 'notice'
-type TimelineMessage = Message & { notificationType?: NotificationType }
+type TimelineMessage = Message & { notificationType?: NotificationType; users?: string[] }
 
 const sortedMessages = <T extends Message>(items: T[]) =>
   [...items].sort((a, b) => {
@@ -90,24 +90,20 @@ const groupActivityEntriesByPick = (entries: ActivityLogEntry[]): ActivityGroup[
   return [...groups.values()]
 }
 
-const bingoMessages = (entries: ActivityLogEntry[]) =>
-  groupActivityEntriesByPick(entries).map(({ key, createdAt, entries }) =>
-    systemMessage(
-      `${entries.map((entry) => entry.user.userId).join('、')} がビンゴしました！`,
-      createdAt,
-      'bingo',
-      key,
-    ),
-  )
-
-const reachMessages = (entries: ActivityLogEntry[]) =>
+const resultMessages = (entries: ActivityLogEntry[], kind: 'reach' | 'bingo') =>
   groupActivityEntriesByPick(entries).map(({ key, createdAt, entries }) => {
-    const content =
-      entries.length >= 2
-        ? `${entries[0]?.user.userId} と他 ${entries.length - 1} 人がリーチしました！`
-        : `${entries[0]?.user.userId} がリーチしました！`
-
-    return systemMessage(content, createdAt, 'reach', key)
+    const users = [...new Set(entries.map((entry) => entry.user.userId))]
+    const self = variant === 'participant' ? me.userId : null
+    if (self && users.includes(self)) {
+      users.splice(users.indexOf(self), 1)
+      users.unshift(self)
+    }
+    const label = kind === 'bingo' ? 'ビンゴ' : 'リーチ'
+    const subject = users.length > 1 ? `${users.length}人` : users[0]
+    return {
+      ...systemMessage(`${subject}が${label}しました！`, createdAt, kind, key),
+      users,
+    }
   })
 
 const summaryMessages = computed(() => {
@@ -117,7 +113,7 @@ const summaryMessages = computed(() => {
     (entry) => entry.kind === 'bingo' && (entry.lineCount ?? 1) === 1,
   )
   const reachEntries = activityLog.value.filter((entry) => entry.kind === 'reach')
-  return [...bingoMessages(bingoEntries), ...reachMessages(reachEntries)]
+  return [...resultMessages(bingoEntries, 'bingo'), ...resultMessages(reachEntries, 'reach')]
 })
 
 const timelineMessages = computed<TimelineMessage[]>(() =>
@@ -141,40 +137,13 @@ const timelineMessages = computed<TimelineMessage[]>(() =>
 
 const latestMessagePreview = computed(() => {
   const latestMessage = timelineMessages.value.at(-1)
-  if (!latestMessage) return 'チャット'
+  if (!latestMessage) return 'まだメッセージはありません'
   if (latestMessage.author.userId === '') return latestMessage.content
   return `${latestMessage.author.userId}: ${latestMessage.content}`
 })
 
-watch(timelineMessages, async () => {
-  // 描画前の位置で判定し、過去ログを読んでいる画面は現在位置を保つ。
-  const followingContainers = [
-    chatContainer.value,
-    participantInlineChatContainer.value,
-    participantDrawerChatContainer.value,
-  ].filter(
-    (element): element is HTMLElement =>
-      element !== null &&
-      element.clientHeight > 0 &&
-      element.scrollHeight - element.clientHeight - element.scrollTop <= 2,
-  )
-
-  await nextTick()
-  for (const element of followingContainers) {
-    element.scrollTop = element.scrollHeight
-  }
-})
-
-watch(
-  participantDrawerChatContainer,
-  (element) => {
-    if (element) element.scrollTop = element.scrollHeight
-  },
-  { flush: 'post' },
-)
-
-const closeParticipantChat = () => {
-  participantChatOpen.value = false
+const onSent = (message: Message) => {
+  historyMessages.value = mergeMessages([...historyMessages.value, message])
 }
 
 const loadMessages = async (roomId: RoomId) => {
@@ -233,294 +202,22 @@ watch(
 
 onBeforeUnmount(() => {
   isUnmounted = true
-  if (participantChatClosingTimer) clearTimeout(participantChatClosingTimer)
-})
-
-watch(participantChatOpen, (open) => {
-  if (participantChatClosingTimer) clearTimeout(participantChatClosingTimer)
-
-  if (open) {
-    participantChatClosing.value = false
-    return
-  }
-
-  participantChatClosing.value = true
-  participantChatClosingTimer = setTimeout(() => {
-    participantChatClosing.value = false
-  }, 360)
 })
 </script>
 
 <template>
-  <div v-if="variant === 'participant'" class="participant-chat">
-    <section class="participant-chat__desktop">
-      <div class="participant-chat__header">Chat</div>
-      <div ref="participantInlineChatContainer" class="chat-container chat-container--participant">
-        <div class="chat-container__messages">
-          <div v-for="message in timelineMessages" :key="message.messageId">
-            <MessageContainer
-              :user-id="message.author.userId"
-              :content="message.content"
-              :notification-type="message.notificationType"
-            ></MessageContainer>
-          </div>
-        </div>
-      </div>
-      <PostMessage v-if="activeRoomId" :room-id="activeRoomId" variant="light"></PostMessage>
-    </section>
-
-    <UDrawer
-      v-model:open="participantChatOpen"
-      direction="bottom"
-      :handle="true"
-      :ui="{
-        content: 'bg-white p-0 sm:hidden h-[82dvh] max-h-[82dvh]',
-      }"
-    >
-      <button
-        class="participant-chat__mobile-peek"
-        :class="{ 'participant-chat__mobile-peek--closing': participantChatClosing }"
-        type="button"
-      >
-        <span class="participant-chat__mobile-handle"></span>
-        <span class="participant-chat__mobile-peek-row">
-          <span class="participant-chat__mobile-label">Chat</span>
-          <span class="participant-chat__mobile-message">{{ latestMessagePreview }}</span>
-        </span>
-      </button>
-
-      <template #content>
-        <section class="participant-chat__drawer">
-          <div class="participant-chat__drawer-header">
-            <span>Chat</span>
-            <UButton
-              icon="i-lucide-x"
-              color="neutral"
-              variant="ghost"
-              size="sm"
-              @click="closeParticipantChat"
-            />
-          </div>
-          <div
-            ref="participantDrawerChatContainer"
-            class="chat-container chat-container--participant"
-          >
-            <div class="chat-container__messages">
-              <div v-for="message in timelineMessages" :key="message.messageId">
-                <MessageContainer
-                  :user-id="message.author.userId"
-                  :content="message.content"
-                  :notification-type="message.notificationType"
-                ></MessageContainer>
-              </div>
-            </div>
-          </div>
-          <PostMessage v-if="activeRoomId" :room-id="activeRoomId" variant="light"></PostMessage>
-        </section>
-      </template>
-    </UDrawer>
-  </div>
-
-  <template v-else>
-    <div
-      ref="chatContainer"
-      class="chat-container"
-      :class="{ 'chat-container--display': variant === 'display' }"
-    >
-      <div class="chat-container__messages">
-        <div v-for="message in timelineMessages" :key="message.messageId">
-          <MessageContainer
-            :user-id="message.author.userId"
-            :content="message.content"
-            :notification-type="message.notificationType"
-          ></MessageContainer>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="textarea && activeRoomId" style="height: 30px">
-      <PostMessage :room-id="activeRoomId"></PostMessage>
-    </div>
-  </template>
+  <MobileChat
+    v-if="variant === 'participant' && mobile"
+    :preview="latestMessagePreview"
+    @slide="(distance, dragging) => emit('slide', distance, dragging)"
+  >
+    <ChatPanel :messages="timelineMessages" :room-id="activeRoomId" drawer @sent="onSent" />
+  </MobileChat>
+  <ChatPanel
+    v-else
+    :messages="timelineMessages"
+    :room-id="textarea || variant === 'participant' ? activeRoomId : null"
+    :display="variant === 'display'"
+    @sent="onSent"
+  />
 </template>
-
-<style>
-.chat-container {
-  height: calc(100% - 50px);
-  overflow-y: scroll;
-  scrollbar-width: none;
-}
-
-.chat-container__messages {
-  display: flex;
-  min-height: 100%;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
-.chat-container.chat-container--display {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-  padding: 8px 0 14px;
-}
-
-.chat-container--display .message {
-  padding-right: 12px;
-  padding-left: 12px;
-}
-
-.chat-container--display .nakami:not(.special) {
-  background: rgb(255 255 255 / 0.86);
-  border-color: rgb(56 114 177 / 0.28);
-  color: #24364d;
-  font-size: 14px;
-}
-
-.chat-container--display .nakami {
-  opacity: 0.88;
-}
-
-.chat-container--display .nakami.special {
-  font-size: 16px;
-  line-height: 1.25;
-}
-
-.chat-container::-webkit-scrollbar {
-  display: none;
-}
-
-.participant-chat {
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.participant-chat__desktop {
-  box-sizing: border-box;
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid rgb(35 63 105 / 0.12);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.82);
-  box-shadow: 0 14px 34px rgb(24 47 85 / 0.12);
-}
-
-.participant-chat__header,
-.participant-chat__drawer-header {
-  display: flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-  border-bottom: 1px solid rgb(35 63 105 / 0.1);
-  color: #1f3556;
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.chat-container--participant {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px 0;
-}
-
-.chat-container--participant .nakami:not(.special) {
-  font-size: 14px;
-}
-
-.chat-container--participant .nakami.special {
-  font-size: 16px;
-  line-height: 1.25;
-}
-
-.participant-chat__mobile-peek {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 20;
-  display: none;
-  height: calc(58px + env(safe-area-inset-bottom));
-  min-width: 0;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-  overflow: hidden;
-  border: 0;
-  border-top: 1px solid rgb(35 63 105 / 0.14);
-  border-radius: 18px 18px 0 0;
-  background: rgb(255 255 255 / 0.97);
-  box-shadow: 0 -10px 30px rgb(24 47 85 / 0.18);
-  color: #233f69;
-  text-align: left;
-}
-
-.participant-chat__mobile-handle {
-  width: 42px;
-  height: 5px;
-  flex: 0 0 auto;
-  align-self: center;
-  border-radius: 999px;
-  background: rgb(35 63 105 / 0.24);
-}
-
-.participant-chat__mobile-peek-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  transition: opacity 120ms ease;
-}
-
-.participant-chat__mobile-peek--closing .participant-chat__mobile-peek-row {
-  opacity: 0;
-}
-
-.participant-chat__mobile-label {
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: 900;
-}
-
-.participant-chat__mobile-message {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.participant-chat__drawer {
-  display: flex;
-  width: 100%;
-  height: 82dvh;
-  min-height: 0;
-  flex-direction: column;
-  padding-bottom: env(safe-area-inset-bottom);
-  background: #fff;
-}
-
-@media (max-width: 639px) {
-  .participant-chat__desktop {
-    display: none;
-  }
-
-  .participant-chat__mobile-peek {
-    display: flex;
-  }
-
-  .chat-container--participant .nakami.special {
-    font-size: 15px;
-  }
-}
-</style>

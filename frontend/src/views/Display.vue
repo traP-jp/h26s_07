@@ -8,25 +8,42 @@
         :amplitude="0.1"
         :speed="0.1"
       />
+      <div id="display-stats-layer"></div>
       <div class="display-page__stage">
         <div class="display-page__content">
-          <div class="display-page__latest-ball">
-            <NumberBall
-              class="display-page__latest-number"
-              :ball-color="displayBallPalette.picked"
-              :text-color="displayBallPalette.text"
-              :text="displayBallText"
-            />
+          <div v-if="roomState === null" class="display-page__loading" role="status">
+            <p class="display-page__waiting-title">読み込み中...</p>
           </div>
-          <div v-if="isGameWaiting" class="display-page__waiting-panel">
-            <p class="display-page__waiting-title">ゲームはまだ始まっていません</p>
-            <p class="display-page__waiting-text">参加者の準備ができるまでお待ちください</p>
-          </div>
-          <BallStateGrid v-else :picked-balls="pickedBalls" :latest-ball="latestBall" />
-          <RoomStatsBar />
+          <template v-else>
+            <div class="display-page__latest-ball">
+              <p
+                v-if="isGameFinished"
+                role="status"
+                class="display-page__finished transition-opacity duration-500 ease-out starting:opacity-0"
+              >
+                ゲームが終了しました
+              </p>
+              <RollingBall
+                v-else-if="pickState === 'picking'"
+                class="display-page__latest-number"
+              />
+              <NumberBall
+                v-else
+                class="display-page__latest-number"
+                :ball-color="displayBallPalette.picked"
+                :text-color="displayBallPalette.text"
+                :text="displayBallText"
+              />
+            </div>
+            <div v-if="isGameWaiting" class="display-page__waiting-panel">
+              <p class="display-page__waiting-title">ゲームはまだ始まっていません</p>
+              <p class="display-page__waiting-text">参加者の準備ができるまでお待ちください</p>
+            </div>
+            <BallStateGrid v-else :picked-balls="pickedBalls" :latest-ball="latestBall" />
+            <RoomStatsBar />
+          </template>
         </div>
         <div class="display-page__chat">
-          <div class="display-page__chat-header">Chat</div>
           <ChatContainer
             :key="props.roomCode"
             :room-code="props.roomCode"
@@ -37,13 +54,19 @@
       </div>
       <UButton
         class="display-page__fullscreen-button"
+        :class="{ 'is-idle': cursorIdle }"
+        :aria-label="isFullscreen ? '全画面表示を終了' : '全画面表示にする'"
         color="neutral"
         variant="soft"
         size="xl"
         :icon="isFullscreen ? 'i-lucide-minimize' : 'i-lucide-expand'"
         @click="toggleFullscreen"
       />
-      <DisplayParticipantQrCode :room-code="props.roomCode" :open="qrCodeVisible ?? false" />
+      <DisplayParticipantQrCode
+        v-if="!isGameFinished"
+        :room-code="props.roomCode"
+        :open="qrCodeVisible ?? false"
+      />
 
       <GameStartCutin
         v-if="showCutin"
@@ -59,9 +82,11 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useIdle } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 
 import Iridescence from '@/components/backgrounds/Iridescence.vue'
+import RollingBall from '@/components/bingo/RollingBall.vue'
 import NumberBall from '@/components/common/NumberBall.vue'
 import BallStateGrid from '@/components/display/BallStateGrid.vue'
 import DisplayParticipantQrCode from '@/components/display/DisplayParticipantQrCode.vue'
@@ -80,11 +105,17 @@ const { latestBall, pickedBalls, qrCodeVisible, roomState } = storeToRefs(roomWe
 const props = defineProps<{ roomCode: string }>()
 const displayPageElement = ref<HTMLElement | null>(null)
 const isFullscreen = ref(false)
-const { displayBallPalette, displayBallText } = usePickRollingEffect()
+const { idle: cursorIdle } = useIdle(450, {
+  events: ['pointermove'],
+  initialState: true,
+  listenForVisibilityChange: false,
+})
+const { displayBallPalette, displayBallText, pickState } = usePickRollingEffect()
 const { bottomText, cutinKey, handleCutinComplete, showCutin, topText } = useDisplayEffects()
 useNumberBallFavicon()
 
 const isGameWaiting = computed(() => roomState.value === 'waiting')
+const isGameFinished = computed(() => roomState.value === 'finished')
 
 function syncFullscreenState() {
   isFullscreen.value = document.fullscreenElement === displayPageElement.value
@@ -135,6 +166,14 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
+/* 全画面表示でも抽選盤のクリップや重なり順から独立させる。 */
+#display-stats-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
 .display-page__stage {
   position: relative;
   z-index: 1;
@@ -178,6 +217,12 @@ onBeforeUnmount(() => {
   container-type: size;
 }
 
+.display-page__finished {
+  color: #173f75;
+  font-size: min(7cqw, 9vh);
+  font-weight: 900;
+}
+
 .display-page__latest-number {
   width: min(90cqw, 90cqh);
   height: auto;
@@ -190,31 +235,10 @@ onBeforeUnmount(() => {
 }
 
 .display-page__chat {
-  box-sizing: border-box;
   position: relative;
   z-index: 1;
-  display: flex;
   min-width: 0;
   min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 0.5);
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.46);
-  box-shadow: 0 18px 45px rgb(20 55 110 / 0.16);
-  backdrop-filter: blur(14px) saturate(1.25);
-}
-
-.display-page__chat-header {
-  flex: 0 0 auto;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.48);
-  background: rgb(255 255 255 / 0.82);
-  backdrop-filter: blur(10px) saturate(1.2);
-  color: #1f4f8f;
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1;
 }
 
 .display-page__fullscreen-button {
@@ -225,6 +249,28 @@ onBeforeUnmount(() => {
   box-shadow: 0 12px 28px rgb(20 55 110 / 0.16);
   backdrop-filter: blur(12px) saturate(1.2);
   opacity: 0.6;
+  transition:
+    opacity 180ms ease-out,
+    background-color 180ms ease-out;
+}
+
+.display-page__fullscreen-button.is-idle:not(:focus-visible) {
+  opacity: 0.1;
+  transition-duration: 300ms, 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .display-page__fullscreen-button,
+  .display-page__fullscreen-button.is-idle:not(:focus-visible) {
+    transition: none;
+  }
+}
+
+.display-page__loading {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  width: 100%;
 }
 
 .display-page__waiting-panel {

@@ -20,6 +20,7 @@
     "@vueuse/core": "^14.3.0",
     "@vueuse/integrations": "^14.3.0",
     "animejs": "^4.5.0",
+    "canvas-confetti": "1.9.4",
     "fireworks-js": "^2.10.8",
     "ogl": "^1.0.11",
     "openapi-fetch": "^0.17.0",
@@ -32,6 +33,7 @@
   },
   "devDependencies": {
     "@tsconfig/node24": "^24.0.4",
+    "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^24.13.2",
     "@vitejs/plugin-vue": "^6.0.7",
     "@vue/eslint-config-typescript": "^14.8.0",

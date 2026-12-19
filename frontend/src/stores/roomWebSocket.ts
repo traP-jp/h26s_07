@@ -91,22 +91,24 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
   const pickedBalls = ref<PickedBall[]>([])
   const card = ref<Card | null>(null)
   const participantCount = computed(() => participants.value.length)
-  const bingoParticipantCount = computed(() => {
-    const userIds = new Set(
-      activityLog.value.filter((entry) => entry.kind === 'bingo').map((entry) => entry.user.userId),
-    )
-    return userIds.size
-  })
-  const reachParticipantCount = computed(() => {
-    const bingoUserIds = new Set(
-      activityLog.value.filter((entry) => entry.kind === 'bingo').map((entry) => entry.user.userId),
-    )
-    const reachUserIds = new Set(
-      activityLog.value.filter((entry) => entry.kind === 'reach').map((entry) => entry.user.userId),
-    )
-    for (const userId of bingoUserIds) reachUserIds.delete(userId)
-    return reachUserIds.size
-  })
+  const bingoUserIds = computed(
+    () =>
+      new Set(
+        activityLog.value
+          .filter((entry) => entry.kind === 'bingo')
+          .map((entry) => entry.user.userId),
+      ),
+  )
+  const reachUserIds = computed(
+    () =>
+      new Set(
+        activityLog.value
+          .filter((entry) => entry.kind === 'reach' && !bingoUserIds.value.has(entry.user.userId))
+          .map((entry) => entry.user.userId),
+      ),
+  )
+  const bingoParticipantCount = computed(() => bingoUserIds.value.size)
+  const reachParticipantCount = computed(() => reachUserIds.value.size)
   const qrCodeVisible = ref<boolean | null>(null)
 
   const isConnected = computed(() => status.value === 'open')
@@ -480,6 +482,8 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
     settings,
     pickState,
     pickedBalls,
+    bingoUserIds,
+    reachUserIds,
     bingoParticipantCount,
     reachParticipantCount,
     card,
@@ -488,6 +492,7 @@ export const useRoomWebSocketStore = defineStore('roomWebSocket', () => {
     isConnected,
     canUseParticipantCard,
     connectToRoom,
+    openSocket,
     disconnect,
     resetRoomState,
   }

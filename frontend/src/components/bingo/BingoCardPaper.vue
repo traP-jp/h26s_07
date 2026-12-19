@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { Card, CardCell as CardCellType, CardChanges, Line } from '@/api/schema'
+import type { Card, CardCell as CardCellType, CardChanges } from '@/api/schema'
 import CardCell from '@/components/bingo/CardCell.vue'
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 const {
   card,
@@ -13,14 +13,6 @@ const {
   placeholder?: boolean
 }>()
 
-type CardEffectMode = 'bingo' | 'reach'
-type LineEffectItem = {
-  id: string
-  mode: CardEffectMode
-  line: Line
-  style: Record<string, string>
-}
-
 const cardNo = computed(() => card?.cardNumber ?? 'not assigned')
 const title = ['B', 'I', 'N', 'G', 'O']
 const placeholderCells: CardCellType[] = Array.from({ length: 25 }, (_, index) => ({
@@ -30,129 +22,27 @@ const placeholderCells: CardCellType[] = Array.from({ length: 25 }, (_, index) =
   cellState: index === 12 ? 'open' : 'closed',
 }))
 const cells = computed(() => card?.cells ?? placeholderCells)
-const effectSerial = ref(0)
 
-const activeEffect = computed<{ mode: CardEffectMode; line: Line } | null>(() => {
-  const bingoLine = cardChanges?.newBingoLines.at(-1)
-  if (bingoLine) return { mode: 'bingo', line: bingoLine }
-
-  const reachLine = cardChanges?.newReachLines.at(-1)
-  if (reachLine) return { mode: 'reach', line: reachLine }
-
-  return null
-})
-
-const activeEffectLine = computed(() => activeEffect.value?.line ?? [])
-const activeEffectKey = computed(() => {
-  const effect = activeEffect.value
-  return effect ? `${effect.mode}-${effect.line.join('-')}-${effectSerial.value}` : 'none'
-})
-
-const persistentLineEffects = computed<LineEffectItem[]>(() => {
-  const bingoLines = card?.bingoLines ?? []
-  const bingoLineKeys = new Set(bingoLines.map(lineKey))
-  const reachLines = (card?.reachLines ?? []).filter((line) => !bingoLineKeys.has(lineKey(line)))
-
-  return [
-    ...bingoLines.map((line, index) => ({
-      id: `bingo-${index}-${lineKey(line)}`,
-      mode: 'bingo' as const,
-      line,
-      style: createLineEffectStyle(line),
-    })),
-    ...reachLines.map((line, index) => ({
-      id: `reach-${index}-${lineKey(line)}`,
-      mode: 'reach' as const,
-      line,
-      style: createLineEffectStyle(line),
-    })),
-  ]
-})
-
-function createLineEffectStyle(line: Line): Record<string, string> {
-  if (!line || line.length < 2) return {}
-
-  const start = cellCenter(line[0]!)
-  const end = cellCenter(line[line.length - 1]!)
-  const dx = end.x - start.x
-  const dy = end.y - start.y
-  const length = Math.hypot(dx, dy)
-  const angle = Math.atan2(dy, dx)
-
-  return {
-    '--line-x': `${start.x}%`,
-    '--line-y': `${start.y}%`,
-    '--line-length': `${length}%`,
-    '--line-angle': `${angle}rad`,
+const waves = computed(() => {
+  const delays = new Map<number, string>()
+  for (const line of cardChanges?.newBingoLines ?? []) {
+    line.forEach((index, order) => {
+      if (!delays.has(index)) delays.set(index, `${420 + order * 90}ms`)
+    })
   }
-}
-
-function lineKey(line: Line) {
-  return line.join('-')
-}
-
-const celebrationParticles = Array.from({ length: 18 }, (_, index) => ({
-  id: index,
-  style: {
-    '--particle-x': `${Math.cos((index / 18) * Math.PI * 2) * (42 + (index % 3) * 8)}px`,
-    '--particle-y': `${Math.sin((index / 18) * Math.PI * 2) * (30 + (index % 4) * 7)}px`,
-    '--particle-delay': `${index * 26}ms`,
-  },
-}))
-
-const isInLine = (line: Line[] | undefined, cellIndex: number) => {
-  return line?.some((candidate) => candidate.includes(cellIndex)) ?? false
-}
-
-const isInActiveEffectLine = (cellIndex: number) => activeEffectLine.value.includes(cellIndex)
-
-const isReachMissingCell = (cell: CardCellType) => {
-  const effect = activeEffect.value
-  return effect?.mode === 'reach' && effect.line.includes(cell.index) && cell.cellState === 'closed'
-}
-
-const activeLineOrder = (cellIndex: number) => {
-  const index = activeEffectLine.value.indexOf(cellIndex)
-  return index === -1 ? 0 : index
-}
-
-const gridCellClass = (cell: CardCellType) => ({
-  'grid-cell--line-bingo': isInLine(card?.bingoLines, cell.index),
-  'grid-cell--line-reach': isInLine(card?.reachLines, cell.index),
-  'grid-cell--active-line': isInActiveEffectLine(cell.index),
-  'grid-cell--active-bingo':
-    activeEffect.value?.mode === 'bingo' && isInActiveEffectLine(cell.index),
-  'grid-cell--active-reach':
-    activeEffect.value?.mode === 'reach' && isInActiveEffectLine(cell.index),
-  'grid-cell--reach-missing': isReachMissingCell(cell),
+  return delays
 })
-
-const gridCellStyle = (cell: CardCellType) => ({
-  '--shine-delay': `${activeLineOrder(cell.index) * 110}ms`,
-})
-
-function cellCenter(index: number) {
-  const column = Math.floor(index / 5)
-  const row = index % 5
-
-  return {
-    x: ((column + 0.5) / 5) * 100,
-    y: ((row + 0.5) / 5) * 100,
-  }
-}
-
-watch(
-  () => cardChanges,
-  () => {
-    effectSerial.value += 1
-  },
-)
 </script>
 
 <template>
   <div class="bingo-paper">
-    <div class="bingo-title">
-      <div v-for="letter in title" :key="letter" class="bingo-title-cell">
+    <div :key="card?.bingoLines.length" class="bingo-title" :class="{ celebrate: waves.size }">
+      <div
+        v-for="(letter, index) in title"
+        :key="letter"
+        class="bingo-title-cell"
+        :style="{ '--delay': 740 + index * 60 + 'ms' }"
+      >
         {{ letter }}
       </div>
     </div>
@@ -162,37 +52,23 @@ watch(
         v-for="cell in cells"
         :key="cell.index"
         class="grid-cell"
-        :class="gridCellClass(cell)"
-        :style="gridCellStyle(cell)"
+        :class="{
+          'new-reach':
+            cell.cellState === 'reach' &&
+            cardChanges?.newReachLines.some((line) => line.includes(cell.index)),
+          wave: waves.has(cell.index),
+          hit: cardChanges?.openedCellIndices.includes(cell.index),
+        }"
+        :style="{ '--delay': waves.get(cell.index) }"
       >
-        <CardCell :cell="cell" :style="{ width: '80%', height: '80%' }" />
+        <span v-if="cell.cellState === 'reach'" class="reach-corner">
+          <span class="sr-only">リーチ、あと</span>
+        </span>
+        <CardCell :cell="cell" />
       </div>
-
-      <div
-        v-for="lineEffect in persistentLineEffects"
-        :key="`${lineEffect.id}-${effectSerial}`"
-        class="line-effect"
-        :class="`line-effect--${lineEffect.mode}`"
-        :style="lineEffect.style"
-      ></div>
-    </div>
-
-    <div
-      v-if="activeEffect?.mode === 'bingo'"
-      :key="`celebration-${activeEffectKey}`"
-      class="bingo-celebration"
-    >
-      <span
-        v-for="particle in celebrationParticles"
-        :key="particle.id"
-        class="bingo-celebration__particle"
-        :style="particle.style"
-      ></span>
-      <span class="bingo-celebration__text">BINGO!!</span>
     </div>
 
     <div class="card-no">Card No. {{ cardNo }}</div>
-
     <div v-if="placeholder || !card" class="bingo-placeholder-message">
       カードはまだ配られていません
     </div>
@@ -204,7 +80,10 @@ watch(
   position: relative;
   box-sizing: border-box;
   padding: 3% 2.5% 1%;
-  background: #c32020;
+  border-radius: 3px;
+  --paper: #c32020;
+  --mark: #31b477;
+  background: var(--paper);
   box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
   container-type: inline-size;
 }
@@ -224,6 +103,10 @@ watch(
   user-select: none;
 }
 
+.celebrate .bingo-title-cell {
+  animation: cheer 460ms ease-out var(--delay);
+}
+
 .bingo-cells {
   position: relative;
   display: grid;
@@ -231,188 +114,83 @@ watch(
   grid-template-columns: repeat(5, 1fr);
   grid-template-rows: repeat(5, 1fr);
   grid-auto-flow: column;
-  border-top: 4px solid #c32020;
-  border-left: 4px solid #c32020;
-  background: #c32020;
+  background:
+    linear-gradient(
+      to right,
+      var(--paper) 2px,
+      transparent 2px calc(100% - 2px),
+      var(--paper) calc(100% - 2px)
+    ),
+    linear-gradient(
+        to bottom,
+        var(--paper) 2px,
+        transparent 2px calc(100% - 2px),
+        var(--paper) calc(100% - 2px)
+      )
+      white;
+  background-size: 20% 20%;
 }
 
 .grid-cell {
   position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff;
-  border-right: 4px solid #c32020;
-  border-bottom: 4px solid #c32020;
+  display: grid;
+  place-items: center;
 }
 
-.grid-cell--active-line::before {
+.grid-cell :deep(.ball) {
+  width: calc(80% - 3.2px);
+  animation: none;
+}
+
+.reach-corner {
   position: absolute;
-  inset: 5%;
-  z-index: 0;
-  border-radius: 16px;
-  opacity: 0;
-  pointer-events: none;
+  top: 2px;
+  right: 2px;
+  width: 25%;
+  aspect-ratio: 1;
+  background: #f5a719;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  transform-origin: top right;
+}
+
+.new-reach .reach-corner {
+  animation: reach 360ms ease-out 300ms backwards;
+}
+
+.hit :deep(.ball) {
+  /* 裏返る瞬間まで、リーチを含め直前の色を保つ。 */
+  transition:
+    background-color 0s 224ms,
+    color 0s 224ms;
+  animation: flip 560ms ease-in-out;
+}
+
+.hit::after {
   content: '';
-}
-
-.grid-cell--active-reach::before {
-  background: radial-gradient(circle, rgb(255 211 235 / 0.76), rgb(255 244 185 / 0.24) 64%);
-  animation: reach-cell-glow 1250ms ease-out var(--shine-delay) both;
-}
-
-.grid-cell--active-bingo::before {
-  background: radial-gradient(circle, rgb(255 216 236 / 0.95), rgb(255 239 183 / 0.34) 68%);
-  animation: bingo-cell-spark 1450ms ease-out var(--shine-delay) both;
-}
-
-.grid-cell--active-line :deep(.ball) {
-  position: relative;
-  z-index: 1;
-}
-
-.grid-cell--reach-missing :deep(.ball) {
-  animation: reach-ball-wobble 1500ms ease-in-out infinite;
-}
-
-.grid-cell--line-reach:not(.grid-cell--line-bingo) :deep(.ball) {
-  box-shadow:
-    0 3px 9px rgb(0 0 0 / 0.08),
-    0 0 0 0.43cqw rgb(255 193 224 / 0.18),
-    0 0 12px rgb(255 185 105 / 0.22);
-  animation: reach-ball-aura 1700ms ease-in-out infinite;
-}
-
-.grid-cell--line-bingo :deep(.ball) {
-  animation: bingo-ball-shimmer 1800ms ease-in-out infinite;
-}
-
-.line-effect {
   position: absolute;
-  top: var(--line-y);
-  left: var(--line-x);
-  z-index: 2;
-  width: var(--line-length);
-  height: 2.2cqw;
-  border-radius: 999px;
-  opacity: 0;
+  width: 78%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 0.8cqw solid var(--mark);
   pointer-events: none;
-  transform: translateY(-50%) rotate(var(--line-angle));
-  transform-origin: 0 50%;
+  animation: ripple 420ms ease-out 280ms both;
 }
 
-.line-effect::before {
+.wave {
+  animation: stamp 420ms cubic-bezier(0.22, 0.72, 0.25, 1) var(--delay);
+}
+
+.wave :deep(.ball) {
+  position: relative;
+  overflow: hidden;
+}
+
+.wave :deep(.ball)::after {
+  content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  content: '';
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-}
-
-.line-effect::after {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 3.4cqw;
-  height: 3.4cqw;
-  border-radius: 999px;
-  content: '';
-  transform: translate(-50%, -50%);
-}
-
-.line-effect--reach {
-  filter: drop-shadow(0 0 10px rgb(255 181 92 / 0.58));
-  animation: line-effect-hold 1700ms ease-in-out infinite;
-}
-
-.line-effect--reach::before {
-  background: linear-gradient(90deg, rgb(255 205 232 / 0), #ffc1dc 34%, #fff0a8 68%);
-  animation: line-sweep-loop 1700ms ease-in-out infinite;
-}
-
-.line-effect--reach::after {
-  background: radial-gradient(circle, #ffffff 0 22%, #fff0a8 42%, rgb(255 193 220 / 0) 72%);
-  animation: line-comet-loop 1700ms ease-in-out infinite;
-}
-
-.line-effect--bingo {
-  filter: drop-shadow(0 0 14px rgb(255 192 226 / 0.72));
-  animation: line-effect-hold 1550ms ease-in-out infinite;
-}
-
-.line-effect--bingo::before {
-  background: linear-gradient(90deg, rgb(255 206 235 / 0), #ffcde8 28%, #fff0a8 62%, #c9f7ff);
-  animation: line-sweep-loop 1550ms cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
-}
-
-.line-effect--bingo::after {
-  background: radial-gradient(
-    circle,
-    #ffffff 0 18%,
-    #fff0a8 36%,
-    #ffcde8 56%,
-    rgb(255 205 232 / 0) 76%
-  );
-  animation: line-comet-loop 1550ms cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
-}
-
-.bingo-celebration {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 4;
-  display: grid;
-  width: 81%;
-  aspect-ratio: 1 / 0.58;
-  place-items: center;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-  animation: celebration-pop 1800ms ease-out both;
-}
-
-.bingo-celebration__text {
-  position: relative;
-  z-index: 2;
-  padding: 2.1cqw 3.8cqw;
-  border-radius: 3.4cqw;
-  background: rgb(255 255 255 / 0.84);
-  box-shadow: 0 10px 28px rgb(255 154 209 / 0.24);
-  color: #f06fb1;
-  font-size: clamp(24px, 7.9cqw, 54px);
-  font-weight: 950;
-  line-height: 1;
-  text-shadow:
-    0 2px 0 #ffffff,
-    0 0 18px rgb(255 214 239 / 0.9);
-  animation: bingo-text-bounce 1500ms ease-out both;
-}
-
-.bingo-celebration__particle {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 1;
-  width: 2.1cqw;
-  height: 2.1cqw;
-  border-radius: 999px;
-  background: #ffcde8;
-  opacity: 0;
-  transform: translate(-50%, -50%);
-  animation: pastel-firework 980ms ease-out var(--particle-delay) both;
-}
-
-.bingo-celebration__particle:nth-child(3n + 1) {
-  background: #b8e8ff;
-}
-
-.bingo-celebration__particle:nth-child(3n + 2) {
-  background: #d7fff2;
-}
-
-.bingo-celebration__particle:nth-child(3n + 3) {
-  background: #fff0a8;
+  background: linear-gradient(110deg, transparent 20%, #ffffffa6 50%, transparent 80%);
+  animation: glint 420ms ease-in-out var(--delay) both;
 }
 
 .card-no {
@@ -443,167 +221,74 @@ watch(
   text-align: center;
 }
 
-@keyframes reach-cell-glow {
-  0% {
-    opacity: 0;
-    transform: scale(0.86);
+@keyframes reach {
+  from {
+    transform: scale(0);
   }
-  42% {
-    opacity: 0.82;
-    transform: scale(1.02);
-  }
-  100% {
-    opacity: 0.16;
-    transform: scale(1);
+  60% {
+    transform: scale(1.2);
   }
 }
 
-@keyframes bingo-cell-spark {
-  0% {
-    opacity: 0;
-    transform: scale(0.82);
-  }
-  38% {
-    opacity: 1;
-    transform: scale(1.08);
-  }
-  100% {
-    opacity: 0.28;
-    transform: scale(1);
-  }
-}
-
-@keyframes reach-ball-aura {
+@keyframes flip {
   0%,
-  100% {
-    box-shadow:
-      0 3px 9px rgb(0 0 0 / 0.08),
-      0 0 0 0.34cqw rgb(255 193 224 / 0.14),
-      0 0 10px rgb(255 185 105 / 0.18);
-    transform: scale(1);
-  }
-  45% {
-    box-shadow:
-      0 3px 9px rgb(0 0 0 / 0.08),
-      0 0 0 0.95cqw rgb(255 193 224 / 0.22),
-      0 0 16px rgb(255 185 105 / 0.26);
-    transform: scale(1.025);
-  }
-}
-
-@keyframes reach-ball-wobble {
-  0%,
-  100% {
-    box-shadow:
-      0 3px 9px rgb(0 0 0 / 0.08),
-      0 0 0 0.43cqw rgb(255 193 224 / 0.16);
-    transform: scale(1) rotate(0);
-  }
-  35% {
-    box-shadow:
-      0 3px 9px rgb(0 0 0 / 0.08),
-      0 0 0 1.1cqw rgb(255 193 224 / 0.24),
-      0 0 18px rgb(255 185 105 / 0.28);
-    transform: scale(1.04) rotate(-1.5deg);
-  }
-  65% {
-    transform: scale(1.02) rotate(1.5deg);
-  }
-}
-
-@keyframes bingo-ball-shimmer {
-  0%,
-  100% {
-    box-shadow:
-      0 3px 9px rgb(0 0 0 / 0.08),
-      0 0 0 0.34cqw rgb(255 240 168 / 0.16),
-      0 0 10px rgb(255 122 182 / 0.18);
-  }
-  48% {
-    box-shadow:
-      0 3px 9px rgb(0 0 0 / 0.08),
-      0 0 0 0.78cqw rgb(255 240 168 / 0.24),
-      0 0 16px rgb(255 122 182 / 0.26);
-  }
-}
-
-@keyframes line-effect-hold {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-  18%,
-  72% {
-    opacity: 1;
-  }
-}
-
-@keyframes line-sweep-loop {
-  0% {
-    transform: scaleX(0);
-  }
-  58%,
-  100% {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes line-comet-loop {
-  0% {
-    left: 0;
-    opacity: 0;
-  }
   12% {
-    opacity: 0.45;
+    transform: perspective(60cqw) rotateY(0) scale(0.94);
   }
-  62% {
-    left: 100%;
-    opacity: 0.45;
+  40% {
+    transform: perspective(60cqw) translateY(-2cqw) rotateY(90deg) scale(1.2);
   }
-  100% {
-    left: 100%;
-    opacity: 0;
+  40.1% {
+    transform: perspective(60cqw) translateY(-2cqw) rotateY(-90deg) scale(1.2);
   }
-}
-@keyframes celebration-pop {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.88);
+  68% {
+    transform: perspective(60cqw) rotateY(0) scale(1.16);
   }
-  12%,
-  76% {
-    opacity: 1;
+  84% {
+    transform: scale(0.94, 0.9);
   }
   100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.02);
+    transform: scale(1);
   }
 }
 
-@keyframes bingo-text-bounce {
-  0% {
-    transform: scale(0.7) rotate(-2deg);
+@keyframes ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.9);
   }
-  26% {
-    transform: scale(1.06) rotate(1deg);
-  }
-  48%,
-  100% {
-    transform: scale(1) rotate(0);
+  to {
+    opacity: 0;
+    transform: scale(1.56);
   }
 }
 
-@keyframes pastel-firework {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.4);
+@keyframes stamp {
+  35% {
+    transform: scale(1.15);
+    filter: brightness(1.22);
   }
-  18% {
-    opacity: 0.95;
+  70% {
+    transform: scale(0.97);
   }
-  100% {
-    opacity: 0;
-    transform: translate(calc(-50% + var(--particle-x)), calc(-50% + var(--particle-y))) scale(0.95);
+}
+
+@keyframes cheer {
+  35% {
+    transform: translateY(-0.17em) scale(1.06);
+    color: #adffcb;
+  }
+  70% {
+    transform: translateY(0.025em);
+  }
+}
+
+@keyframes glint {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
   }
 }
 </style>

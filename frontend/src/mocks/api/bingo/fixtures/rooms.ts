@@ -1,4 +1,5 @@
 import type { Room } from '@/api/schema'
+import { crowdRoom } from './crowd'
 
 export const chatScrollRoom: Room = {
   roomId: '00000000-0000-4000-8000-000000000012',
@@ -21,6 +22,49 @@ export const chatScrollRoom: Room = {
   },
   createdAt: '2026-06-28T11:00:00.000Z',
   updatedAt: '2026-06-28T11:04:00.000Z',
+}
+
+export const quickFinishRoom: Room = {
+  roomId: '00000000-0000-4000-8000-000000000013',
+  roomCode: '333333',
+  state: 'playing',
+  pickState: 'idle',
+  qrCodeVisible: false,
+  participants: [{ user: { userId: 'mumumu' }, joinedAt: '2026-06-28T12:01:00.000Z' }],
+  bingoSummaries: [],
+  reachSummaries: [],
+  settings: {
+    name: 'すぐ終了するビンゴ',
+    description: '参加者画面またはディスプレイを開いて5秒後にゲームが終了します。',
+    admins: [{ userId: 'mumumu' }],
+  },
+  createdAt: '2026-06-28T12:00:00.000Z',
+  updatedAt: '2026-06-28T12:01:00.000Z',
+}
+
+export const cardDemoRoom: Room = {
+  ...quickFinishRoom,
+  roomId: '00000000-0000-4000-8000-000000000015',
+  roomCode: '555555',
+  settings: {
+    name: 'リーチ・ビンゴ演出デモ',
+    description:
+      '30球を自動抽選し、縦・横・斜めのリーチと同時ビンゴを経て全マスが開きます。再読み込みで再生できます。',
+    admins: [{ userId: 'mumumu' }],
+  },
+}
+
+export const dealDemoRoom: Room = {
+  ...quickFinishRoom,
+  roomId: '00000000-0000-4000-8000-000000000016',
+  roomCode: '666666',
+  state: 'waiting',
+  settings: {
+    name: 'カード配布デモ',
+    description:
+      '参加から2秒後にゲームが始まり、カードが配られます。再読み込みで繰り返し確認できます。',
+    admins: [{ userId: 'mumumu' }],
+  },
 }
 
 export const mockRooms: Room[] = [
@@ -115,6 +159,10 @@ export const mockRooms: Room[] = [
         user: { userId: 'howard127' },
         joinedAt: '2026-06-27T11:02:00.000Z',
       },
+      ...['kurosaki', 'kurao', 'minami', 'yamada'].map((userId) => ({
+        user: { userId },
+        joinedAt: '2026-06-27T11:03:00.000Z',
+      })),
     ],
     bingoSummaries: [],
     reachSummaries: [
@@ -462,6 +510,10 @@ export const mockRooms: Room[] = [
     createdAt: '2026-06-27T19:00:00.000Z',
     updatedAt: '2026-06-27T19:01:00.000Z',
   },
+  crowdRoom,
   chatScrollRoom,
+  quickFinishRoom,
+  cardDemoRoom,
+  dealDemoRoom,
 ]
 export const fallbackRoom = mockRooms[0] as Room
