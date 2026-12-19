@@ -26,7 +26,8 @@ import (
 func seedDeleteRoom(t *testing.T, db *gorm.DB) (*service.Services, *model.Room) {
 	t.Helper()
 	ctx := t.Context()
-	svc := service.NewServices(gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r }), handler.NewWebSocketHub())
+	tx := gormrepo.NewTransaction(db, func(r *gormrepo.Repository) repository.Repository { return r })
+	svc := service.NewServices(tx, handler.NewWebSocketHub())
 	room, err := svc.CreateRoom(ctx, model.RoomSettings{Name: "game"}, "owner")
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +76,9 @@ func TestDeleteRoom(t *testing.T) {
 	}
 	request("invalid", "owner", http.StatusBadRequest)
 	request(target.RoomID.String(), "player", http.StatusForbidden)
-	if err := db.Exec("CREATE TRIGGER fail_room_delete BEFORE DELETE ON rooms BEGIN SELECT RAISE(ABORT, 'test rollback'); END").Error; err != nil {
+	const failRoomDelete = "CREATE TRIGGER fail_room_delete BEFORE DELETE ON rooms " +
+		"BEGIN SELECT RAISE(ABORT, 'test rollback'); END"
+	if err := db.Exec(failRoomDelete).Error; err != nil {
 		t.Fatal(err)
 	}
 	request(target.RoomID.String(), "owner", http.StatusInternalServerError)
@@ -88,7 +91,12 @@ func TestDeleteRoom(t *testing.T) {
 	}
 	request(target.RoomID.String(), "owner", http.StatusNoContent)
 	request(target.RoomID.String(), "owner", http.StatusNotFound)
-	for _, row := range []any{&dbmodel.Room{}, &dbmodel.RoomCardCell{}, &dbmodel.RoomCard{}, &dbmodel.RoomParticipant{}, &dbmodel.RoomAdmin{}, &dbmodel.RoomUser{}, &dbmodel.RoomPickedBall{}, &dbmodel.RoomMessage{}, &dbmodel.RoomReachRecord{}, &dbmodel.RoomBingoRecord{}} {
+	for _, row := range []any{
+		&dbmodel.Room{}, &dbmodel.RoomCardCell{}, &dbmodel.RoomCard{},
+		&dbmodel.RoomParticipant{}, &dbmodel.RoomAdmin{}, &dbmodel.RoomUser{},
+		&dbmodel.RoomPickedBall{}, &dbmodel.RoomMessage{}, &dbmodel.RoomReachRecord{},
+		&dbmodel.RoomBingoRecord{},
+	} {
 		query := db.Model(row)
 		if _, isCell := row.(*dbmodel.RoomCardCell); isCell {
 			query = query.Where("card_id = ?", uuid.UUID(target.Cards[0].CardID).String())
